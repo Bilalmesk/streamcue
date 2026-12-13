@@ -390,10 +390,26 @@ test('Netflix popup only offers Next Episode near the end of playback', async ()
   const page = await context.newPage();
   await page.goto(`https://www.netflix.com:${SITE_PORT}/watch`);
 
-  await page.evaluate(() => {
+  // Use native media properties. Chrome's isolated extension world cannot
+  // observe JavaScript properties defined on the page's video wrapper.
+  const samples = 16000;
+  const audio = Buffer.alloc(44 + samples, 128);
+  audio.write('RIFF', 0);
+  audio.writeUInt32LE(audio.length - 8, 4);
+  audio.write('WAVEfmt ', 8);
+  audio.writeUInt32LE(16, 16);
+  audio.writeUInt16LE(1, 20);
+  audio.writeUInt16LE(1, 22);
+  audio.writeUInt32LE(8000, 24);
+  audio.writeUInt32LE(8000, 28);
+  audio.writeUInt16LE(1, 32);
+  audio.writeUInt16LE(8, 34);
+  audio.write('data', 36);
+  audio.writeUInt32LE(samples, 40);
+
+  await page.evaluate((source) => {
     const video = document.querySelector('video');
-    Object.defineProperty(video, 'duration', { value: 1800 });
-    Object.defineProperty(video, 'currentTime', { value: 15, writable: true });
+    video.src = source;
     const button = document.createElement('button');
     button.id = 'next-episode';
     button.textContent = 'Next Episode';
@@ -403,7 +419,9 @@ test('Netflix popup only offers Next Episode near the end of playback', async ()
       window.__nextClicked = (window.__nextClicked || 0) + 1;
     });
     document.body.append(button);
-  });
+  }, `data:audio/wav;base64,${audio.toString('base64')}`);
+  const video = page.locator('video');
+  await expect(video).toHaveJSProperty('duration', 2);
 
   const cdp = await context.newCDPSession(page);
   const popupPromise = context.waitForEvent('page', { timeout: 5_000 });
@@ -423,7 +441,7 @@ test('Netflix popup only offers Next Episode near the end of playback', async ()
     const { speedKeysSettings } = await chrome.storage.sync.get('speedKeysSettings');
     return speedKeysSettings?.binge?.nextEpisode ?? false;
   })).toBe(false);
-  await page.locator('video').evaluate((video) => { video.currentTime = 1760; });
+  await video.evaluate((element) => { element.currentTime = 1.95; });
   await expect(popup.locator('#skip-action')).toHaveText('Next episode');
   await expect(popup.locator('#skip-action')).toBeEnabled();
   await popup.locator('#skip-action').click();
