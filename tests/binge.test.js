@@ -435,3 +435,48 @@ test('scan accepts an explicit kind list for the popup action', () => {
   assert.ok(result);
   assert.equal(credits.clicks, 1);
 });
+
+test('Netflix waits until the end of each episode before advancing', () => {
+  const { createBinge } = createBingeModule();
+  const video = { currentTime: 15, duration: 1800 };
+  let next = fakeButton('Next Episode', { dataUia: 'control-button-next' });
+  const instance = createBinge({
+    site: sites.SITES.netflix,
+    doc: { querySelectorAll: () => [next] },
+    win: fakeWin(),
+    getVideo: () => video,
+    getSettings: () => ({ binge: { nextEpisode: true } }),
+  });
+
+  assert.equal(instance.scan(), null);
+  assert.equal(instance.peek(), null);
+  assert.equal(instance.scan({ kinds: ['next'] }), null);
+  video.duration = NaN;
+  assert.equal(instance.scan(), null);
+
+  video.duration = 1800;
+  video.currentTime = 1760;
+  assert.equal(instance.scan()?.kind, 'next');
+  assert.equal(next.clicks, 1);
+
+  next = fakeButton('Next Episode', { dataUia: 'control-button-next' });
+  video.currentTime = 0;
+  assert.equal(instance.scan(), null);
+  assert.equal(next.clicks, 0);
+});
+
+test('Netflix episode navigation cannot match default intro or recap automation', () => {
+  const { createBinge } = createBingeModule();
+  const next = fakeButton('Episode 2: Recap of the Case', { ariaLabel: 'Next Episode' });
+  const control = fakeButton('Intro', { dataUia: 'control-button-next' });
+  const instance = createBinge({
+    site: sites.SITES.netflix,
+    doc: fakeDoc([next, control]),
+    win: fakeWin(),
+    getSettings: () => ({ binge: { skipIntro: true, skipRecap: true } }),
+  });
+
+  assert.equal(instance.scan(), null);
+  assert.equal(instance.scan({ manual: true }), null);
+  assert.equal(next.clicks + control.clicks, 0);
+});

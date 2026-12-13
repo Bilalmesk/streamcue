@@ -92,6 +92,7 @@ No login is required for the YouTube test. Netflix, Crunchyroll, and Prime Video
 
 ## Version history
 
+- **3.2.1** — Fixed premature Netflix episode changes. StreamCue checks the playback position before using Next Episode and keeps episode titles out of intro and recap matching.
 - **3.2.0** — Added ten-second jumps and speed-adjusted time remaining in the dock and popup. Fixed speed stepping in the Crunchyroll frame and stale speed displays.
 - **3.1.0** — Updated the in-player dock and toolbar popup with a matching speed panel. The extension popup now includes a fine speed slider.
 - **3.0.2** — Redesigned the popup with service colors, larger speed controls, and labeled switches.

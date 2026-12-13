@@ -204,7 +204,7 @@ test('popup explains when the active tab has no supported player', async () => {
   await expect(page.locator('#unsupported')).toBeVisible();
   await expect(page.locator('#supported')).toBeHidden();
   await expect(page.locator('#unsupported')).toContainText('No supported player here');
-  await expect(page.locator('#version')).toHaveText(/^v3\.2\.0$/);
+  await expect(page.locator('#version')).toHaveText(/^v3\.2\.1$/);
 
   await page.close();
 });
@@ -386,11 +386,14 @@ test('Crunchyroll speed and skip bridge into the cross-origin Vilos frame', asyn
   await page.close();
 });
 
-test('popup skip action names and clicks the visible action', async () => {
+test('Netflix popup only offers Next Episode near the end of playback', async () => {
   const page = await context.newPage();
   await page.goto(`https://www.netflix.com:${SITE_PORT}/watch`);
 
   await page.evaluate(() => {
+    const video = document.querySelector('video');
+    Object.defineProperty(video, 'duration', { value: 1800 });
+    Object.defineProperty(video, 'currentTime', { value: 15, writable: true });
     const button = document.createElement('button');
     button.id = 'next-episode';
     button.textContent = 'Next Episode';
@@ -413,6 +416,8 @@ test('popup skip action names and clicks the visible action', async () => {
   await page.bringToFront();
   await popup.reload();
 
+  await expect(popup.locator('#skip-action')).toBeDisabled();
+  await page.locator('video').evaluate((video) => { video.currentTime = 1760; });
   await expect(popup.locator('#skip-action')).toHaveText('Next episode');
   await expect(popup.locator('#skip-action')).toBeEnabled();
   await popup.locator('#skip-action').click();

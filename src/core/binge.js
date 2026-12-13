@@ -270,7 +270,12 @@ function createBingeModule() {
         const text = elementText(element);
         if (!text || isDenied(text)) continue;
 
-        if (patterns.some((pattern) => pattern.test(text))) {
+        // A Netflix next-episode control can include the episode title in its text.
+        const nextControl = site.id === 'netflix' && (
+          element.getAttribute?.('data-uia') === 'control-button-next'
+          || PATTERNS.next.some((pattern) => pattern.test(text))
+        );
+        if (nextControl ? kind === 'next' : patterns.some((pattern) => pattern.test(text))) {
           return {
             kind,
             element,
@@ -283,7 +288,7 @@ function createBingeModule() {
     return null;
   }
 
-  function createBinge({ site, doc, win, getSettings, onClicked } = {}) {
+  function createBinge({ site, doc, win, getSettings, getVideo, onClicked } = {}) {
     const clicked = new WeakSet();
 
     function isAvailable(kind) {
@@ -292,6 +297,17 @@ function createBingeModule() {
 
     function availableKinds() {
       return ACTION_ORDER.filter((kind) => isAvailable(kind));
+    }
+
+    function findAvailableAction(kinds) {
+      if (site.id === 'netflix' && kinds.includes('next')) {
+        const { duration, currentTime } = getVideo?.() ?? {};
+        const nearEnd = Number.isFinite(duration) && duration > 0
+          && Number.isFinite(currentTime) && currentTime >= duration * 0.9
+          && duration - currentTime <= 120;
+        if (!nearEnd) kinds = kinds.filter((kind) => kind !== 'next');
+      }
+      return findAction({ doc, site, kinds, clicked, win });
     }
 
     function scan({ manual = false, kinds: explicitKinds } = {}) {
@@ -309,7 +325,7 @@ function createBingeModule() {
         kinds = ACTION_ORDER.filter((kind) => bingeSettings[SETTING_BY_KIND[kind]] === true);
       }
 
-      const action = findAction({ doc, site, kinds, clicked, win });
+      const action = findAvailableAction(kinds);
       if (!action) return null;
 
       clicked.add(action.element);
@@ -337,7 +353,7 @@ function createBingeModule() {
       const kinds =
         Array.isArray(explicitKinds) && explicitKinds.length ? explicitKinds : availableKinds();
 
-      const action = findAction({ doc, site, kinds, clicked, win });
+      const action = findAvailableAction(kinds);
       if (!action) return null;
       return { kind: action.kind, label: action.label };
     }

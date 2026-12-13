@@ -234,6 +234,7 @@ function createHostModule() {
         site,
         doc,
         win,
+        getVideo: () => videos.findVideo(site, doc),
         getSettings: () => {
           try {
             return app?.getState().settings ?? null;

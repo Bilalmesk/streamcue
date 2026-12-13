@@ -74,7 +74,7 @@ If you imported an older file, use the link above once. With automatic updates e
 ## Install the extension
 
 1. Open `brave://extensions` in Brave, `chrome://extensions` in Chrome, or `edge://extensions` in Edge.
-2. Get the extension ZIP from the [StreamCue release](https://github.com/Bilalmesk/streamcue/releases/tag/v3.2.0) and extract it. If you cloned the repository, use its `netflix-speed-extension` folder.
+2. Get the extension ZIP from the [StreamCue release](https://github.com/Bilalmesk/streamcue/releases/tag/v3.2.1) and extract it. If you cloned the repository, use its `netflix-speed-extension` folder.
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select the folder containing `manifest.json`.
 5. Reload any open streaming tabs.
@@ -154,6 +154,7 @@ Generated files are committed so the userscript and unpacked extension work with
 
 ## Changelog
 
+- **3.2.1** — Fixed premature Netflix episode changes. StreamCue checks the playback position before using Next Episode and keeps episode titles out of intro and recap matching.
 - **3.2.0** — Added ten-second jumps and speed-adjusted time remaining in the dock and popup. Fixed speed stepping in the Crunchyroll frame and stale speed displays.
 - **3.1.0** — Updated the in-player dock and toolbar popup with a matching speed panel. The extension popup now includes a fine speed slider.
 - **3.0.2** — Redesigned the popup with service colors, larger speed controls, and labeled switches. Tampermonkey checks GitHub for updates.
