@@ -204,7 +204,7 @@ test('popup explains when the active tab has no supported player', async () => {
   await expect(page.locator('#unsupported')).toBeVisible();
   await expect(page.locator('#supported')).toBeHidden();
   await expect(page.locator('#unsupported')).toContainText('No supported player here');
-  await expect(page.locator('#version')).toHaveText(/^v3\.2\.1$/);
+  await expect(page.locator('#version')).toHaveText(/^v3\.2\.2$/);
 
   await page.close();
 });

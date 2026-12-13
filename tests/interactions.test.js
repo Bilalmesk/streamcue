@@ -241,6 +241,38 @@ test('double-click exits fullscreen when one is active', () => {
   assert.equal(container.requests, 0);
 });
 
+test('double-clicking a full-size player overlay enters fullscreen and a second double-click exits', () => {
+  const { doc, container, video, interactions } = setup();
+  const overlay = {
+    closest: () => overlay,
+    getBoundingClientRect: video.getBoundingClientRect,
+  };
+  container.contains = (node) => node === video || node === overlay;
+  container.requestFullscreen = () => { doc.fullscreenElement = container; };
+  container.webkitRequestFullscreen = () => assert.fail('standard entry was already called');
+  doc.exitFullscreen = () => { doc.fullscreenElement = null; };
+  doc.webkitExitFullscreen = () => assert.fail('standard exit was already called');
+  interactions.attach();
+
+  const handler = dblclickHandler(doc);
+  handler(fakeEvent(overlay));
+  assert.equal(doc.fullscreenElement, container);
+  handler(fakeEvent(overlay));
+  assert.equal(doc.fullscreenElement, null);
+});
+
+test('double-click uses the video when the first matching player container belongs to another video', () => {
+  const { doc, container, video, interactions } = setup();
+  container.contains = () => false;
+  let requested = false;
+  video.requestFullscreen = () => { requested = true; };
+  interactions.attach();
+
+  dblclickHandler(doc)(fakeEvent(video));
+  assert.equal(requested, true);
+  assert.equal(container.requests, 0);
+});
+
 test('double-click fullscreen does nothing when disabled or the setting is off', () => {
   const first = setup();
   first.interactions.attach();

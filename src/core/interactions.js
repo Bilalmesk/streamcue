@@ -1,10 +1,8 @@
 'use strict';
 
 // Player mouse extras: wheel-over-player volume and double-click fullscreen.
-// Listeners attach to the per-site player container (with a video-rect
-// fallback), stay passive where possible, and respect the same site master
-// switch as the speed dock. YouTube and Netflix's native double-click
-// fullscreen are left untouched via the sites.js capability map.
+// Listeners scope events to the video player and respect the site master
+// switch. The capability map leaves YouTube's native fullscreen gesture in charge.
 
 function createInteractionsModule() {
   const VOLUME_STEP = 0.05;
@@ -59,10 +57,11 @@ function createInteractionsModule() {
       );
     }
 
-    function findContainer() {
+    function findContainer(video) {
       if (!containerSelector) return null;
       try {
-        return doc.querySelector?.(containerSelector) ?? null;
+        const container = video.closest?.(containerSelector) ?? doc.querySelector?.(containerSelector);
+        return container?.contains(video) ? container : null;
       } catch {
         return null;
       }
@@ -77,7 +76,7 @@ function createInteractionsModule() {
         const video = getVideo?.();
         if (!video) return;
 
-        const container = findContainer();
+        const container = findContainer(video);
         const inside = eventInsideElement(event, container ?? video);
         if (!inside) return;
 
@@ -105,51 +104,46 @@ function createInteractionsModule() {
       }
     }
 
-    function isInteractiveTarget(target) {
-      if (!target || typeof target.closest !== 'function') return false;
-      try {
-        return Boolean(
-          target.closest(
-            'button, a, input, select, textarea, [role="button"], [role="link"], [contenteditable="true"]',
-          ),
-        );
-      } catch {
-        return false;
-      }
+    function coversVideo(control, video) {
+      const bounds = control.getBoundingClientRect?.();
+      const image = video.getBoundingClientRect?.();
+      if (!bounds || !image || image.width <= 0 || image.height <= 0) return false;
+      const width = Math.min(bounds.right, image.right) - Math.max(bounds.left, image.left);
+      const height = Math.min(bounds.bottom, image.bottom) - Math.max(bounds.top, image.top);
+      return width >= image.width * 0.9 && height >= image.height * 0.9;
     }
 
     function handleDblClick(event) {
       try {
         if (!isEnabled?.()) return;
         if (!fullscreenEnabled()) return;
-        if (event.defaultPrevented) return;
-        // Player controls own their double-clicks; hijacking them would break
-        // the site's own buttons and skip controls.
-        if (isInteractiveTarget(event.target)) return;
+        if (event.defaultPrevented || event.button > 0) return;
 
         const video = getVideo?.();
         if (!video) return;
 
-        const container = findContainer();
-        if (!eventInsideElement(event, container ?? video)) return;
-
+        const player = findContainer(video) ?? video;
         const active = doc.fullscreenElement || doc.webkitFullscreenElement;
+        if (active && active !== video && !active.contains?.(video) && !player.contains?.(active)) return;
+        if (!eventInsideElement(event, player)) return;
+
+        const target = event.composedPath?.()[0] ?? event.target;
+        // Some players make the whole click surface a button. Keep smaller controls clickable.
+        const control = target?.closest?.(
+          'button, a, input, select, textarea, [role="button"], [role="link"], [contenteditable="true"]',
+        );
+        if (control && !coversVideo(control, video)) return;
+
+        const owner = active ? doc : player;
+        const toggle = active
+          ? doc.exitFullscreen ?? doc.webkitExitFullscreen
+          : player.requestFullscreen ?? player.webkitRequestFullscreen;
+        if (typeof toggle !== 'function') return;
+
         event.preventDefault();
-        event.stopPropagation?.();
-
-        if (active) {
-          doc.exitFullscreen?.();
-          doc.webkitExitFullscreen?.();
-          return;
-        }
-
-        const target = container || video;
-        try {
-          const request = target.requestFullscreen?.() ?? target.webkitRequestFullscreen?.();
-          if (request && typeof request.catch === 'function') request.catch(() => {});
-        } catch {
-          // Fullscreen can be denied; the page keeps working.
-        }
+        if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+        else event.stopPropagation?.();
+        Promise.resolve(toggle.call(owner)).catch(() => {});
       } catch {
         // Never break the page's own click handling.
       }

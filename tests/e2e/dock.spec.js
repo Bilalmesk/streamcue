@@ -375,6 +375,30 @@ test('the household toggle is on the Netflix dock and persists synchronously', a
     .toBe('0');
 });
 
+test('double-click toggles native fullscreen on a Netflix player overlay', async ({ page }) => {
+  await page.goto('/?site=netflix');
+  await expect(page.locator(HOST)).toBeVisible();
+  await page.locator('video').evaluate((video) => {
+    const surface = document.createElement('div');
+    surface.style.position = 'relative';
+    video.before(surface);
+    surface.append(video);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'player-overlay';
+    overlay.setAttribute('role', 'button');
+    overlay.style.cssText = 'position: absolute; inset: 0';
+    surface.append(overlay);
+  });
+
+  const overlay = page.locator('#player-overlay');
+  const fullscreenTag = () => page.evaluate(() => document.fullscreenElement?.tagName ?? null);
+  await overlay.dblclick();
+  await expect.poll(fullscreenTag).toBe('MAIN');
+  await overlay.dblclick();
+  await expect.poll(fullscreenTag).toBeNull();
+});
+
 test('time left tracks playback speed and ten-second jumps', async ({ page }) => {
   const dock = page.locator(HOST);
   await dock.locator('.sk-pill-main').click();
