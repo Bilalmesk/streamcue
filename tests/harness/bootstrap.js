@@ -35,7 +35,7 @@ const SITE_PRESETS = Object.freeze({
     isWatchPath: () => true,
     playerContainer: 'main',
     binge: ['intro', 'recap', 'next', 'stillWatching'],
-    interactions: { wheelVolume: true, doubleClickFullscreen: true },
+    interactions: { wheelVolume: true, doubleClickFullscreen: false },
     household: true,
   },
   youtube: {

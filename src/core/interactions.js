@@ -2,7 +2,7 @@
 
 // Player mouse extras: wheel-over-player volume and double-click fullscreen.
 // Listeners scope events to the video player and respect the site master
-// switch. The capability map leaves YouTube's native fullscreen gesture in charge.
+// switch. Netflix and YouTube handle their own fullscreen gesture.
 
 function createInteractionsModule() {
   const VOLUME_STEP = 0.05;

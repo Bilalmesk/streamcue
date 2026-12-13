@@ -14,7 +14,8 @@ function createSitesModule() {
       household: true,
       skipSelector:
         'button, [role="button"], [data-uia*="skip" i], [data-uia*="next-episode" i], [aria-label*="episode" i]',
-      interactions: Object.freeze({ wheelVolume: true, doubleClickFullscreen: true }),
+      // Netflix already toggles fullscreen on a double-click.
+      interactions: Object.freeze({ wheelVolume: true, doubleClickFullscreen: false }),
     }),
     crunchyroll: Object.freeze({
       id: 'crunchyroll',

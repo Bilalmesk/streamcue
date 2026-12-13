@@ -75,7 +75,7 @@ test('per-site binge and interaction capabilities match the v3 matrix', () => {
   assert.ok(sites.SITES.netflix.skipSelector.includes('[data-uia*="skip" i]'));
   assert.deepEqual(sites.SITES.netflix.interactions, {
     wheelVolume: true,
-    doubleClickFullscreen: true,
+    doubleClickFullscreen: false,
   });
 
   assert.deepEqual(sites.SITES.crunchyroll.binge, ['intro', 'credits', 'next']);

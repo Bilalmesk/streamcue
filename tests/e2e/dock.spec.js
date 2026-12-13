@@ -375,8 +375,7 @@ test('the household toggle is on the Netflix dock and persists synchronously', a
     .toBe('0');
 });
 
-test('double-click toggles native fullscreen on a Netflix player overlay', async ({ page }) => {
-  await page.goto('/?site=netflix');
+test('double-click toggles fullscreen on a player overlay where StreamCue provides it', async ({ page }) => {
   await expect(page.locator(HOST)).toBeVisible();
   await page.locator('video').evaluate((video) => {
     const surface = document.createElement('div');

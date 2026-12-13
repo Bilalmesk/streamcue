@@ -204,7 +204,7 @@ test('popup explains when the active tab has no supported player', async () => {
   await expect(page.locator('#unsupported')).toBeVisible();
   await expect(page.locator('#supported')).toBeHidden();
   await expect(page.locator('#unsupported')).toContainText('No supported player here');
-  await expect(page.locator('#version')).toHaveText(/^v3\.2\.2$/);
+  await expect(page.locator('#version')).toHaveText(/^v3\.2\.3$/);
 
   await page.close();
 });
@@ -383,6 +383,35 @@ test('Crunchyroll speed and skip bridge into the cross-origin Vilos frame', asyn
   await expect(popup.locator('#status')).toHaveText('Skip credits');
 
   await popup.close();
+  await page.close();
+});
+
+test('Netflix owns fullscreen with both StreamCue builds installed', async () => {
+  const page = await context.newPage();
+  await page.goto(`https://www.netflix.com:${SITE_PORT}/watch`);
+  await expect(page.locator('#speed-keys-dock')).toHaveCount(1);
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../netflix-speed.user.js') });
+  await expect(page.locator('#speed-keys-dock')).toHaveCount(2);
+
+  const video = page.locator('video');
+  await video.evaluate((element) => {
+    document.documentElement.dataset.netflixFullscreenToggles = '0';
+    element.addEventListener('dblclick', async (event) => {
+      event.preventDefault();
+      const page = document.documentElement;
+      page.dataset.netflixFullscreenToggles = String(Number(page.dataset.netflixFullscreenToggles) + 1);
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await element.closest('main').requestFullscreen();
+    });
+  });
+
+  const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
+  await video.dblclick();
+  await expect.poll(fullscreen).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-netflix-fullscreen-toggles', '1');
+  await video.dblclick();
+  await expect.poll(fullscreen).toBe(false);
+  await expect(page.locator('html')).toHaveAttribute('data-netflix-fullscreen-toggles', '2');
   await page.close();
 });
 

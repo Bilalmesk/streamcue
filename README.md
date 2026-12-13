@@ -14,7 +14,7 @@ A speed, skip, and binge dock for Netflix, Crunchyroll, Prime Video, and YouTube
 - **In-player dock** — the pill stays out of the way; click it for presets, a slider, fine steps, and reset.
 - **Keyboard first** — `+`, `=`, numpad `+`, `-`, `_`, numpad `-`, and `0` work without opening the dock.
 - **Binge kit** — the dock clicks the site's own **Skip intro**, **Skip recap**, **Skip credits**, **Next episode**, and **"still watching"** confirm buttons for you, each with its own toggle.
-- **Player extras** — mouse-wheel volume and double-click fullscreen over the video.
+- **Player extras** — mouse-wheel volume over the video. StreamCue adds double-click fullscreen on Crunchyroll and Prime Video. Netflix and YouTube handle their own fullscreen gestures.
 - **Real settings** — step size, show/hide the dock, start collapsed, per-site on/off, binge toggles, and player toggles.
 - **Four sites** — Netflix, Crunchyroll, Prime Video, YouTube.
 - **Extension popup** — speed presets, site settings, and skip controls on supported players. Elsewhere on Netflix, the toolbar popup opens directly to the household setting and the in-page dock shows that setting when expanded.
@@ -74,7 +74,7 @@ If you imported an older file, use the link above once. With automatic updates e
 ## Install the extension
 
 1. Open `brave://extensions` in Brave, `chrome://extensions` in Chrome, or `edge://extensions` in Edge.
-2. Get the extension ZIP from the [StreamCue release](https://github.com/Bilalmesk/streamcue/releases/tag/v3.2.2) and extract it. If you cloned the repository, use its `netflix-speed-extension` folder.
+2. Get the extension ZIP from the [StreamCue release](https://github.com/Bilalmesk/streamcue/releases/tag/v3.2.3) and extract it. If you cloned the repository, use its `netflix-speed-extension` folder.
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select the folder containing `manifest.json`.
 5. Reload any open streaming tabs.
@@ -154,6 +154,7 @@ Generated files are committed so the userscript and unpacked extension work with
 
 ## Changelog
 
+- **3.2.3** — Netflix handles double-click fullscreen directly, fixing the double toggle in the extension and userscript.
 - **3.2.2** — Fixed double-click to enter and exit fullscreen when a clickable layer covers the video.
 - **3.2.1** — Fixed premature Netflix episode changes. StreamCue checks the playback position before using Next Episode and keeps episode titles out of intro and recap matching.
 - **3.2.0** — Added ten-second jumps and speed-adjusted time remaining in the dock and popup. Fixed speed stepping in the Crunchyroll frame and stale speed displays.

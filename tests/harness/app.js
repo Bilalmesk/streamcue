@@ -328,7 +328,8 @@ function createSitesModule() {
       household: true,
       skipSelector:
         'button, [role="button"], [data-uia*="skip" i], [data-uia*="next-episode" i], [aria-label*="episode" i]',
-      interactions: Object.freeze({ wheelVolume: true, doubleClickFullscreen: true }),
+      // Netflix already toggles fullscreen on a double-click.
+      interactions: Object.freeze({ wheelVolume: true, doubleClickFullscreen: false }),
     }),
     crunchyroll: Object.freeze({
       id: 'crunchyroll',
@@ -1228,7 +1229,7 @@ function createBingeModule() {
 
 // Player mouse extras: wheel-over-player volume and double-click fullscreen.
 // Listeners scope events to the video player and respect the site master
-// switch. The capability map leaves YouTube's native fullscreen gesture in charge.
+// switch. Netflix and YouTube handle their own fullscreen gesture.
 
 function createInteractionsModule() {
   const VOLUME_STEP = 0.05;
@@ -4231,7 +4232,7 @@ const SITE_PRESETS = Object.freeze({
     isWatchPath: () => true,
     playerContainer: 'main',
     binge: ['intro', 'recap', 'next', 'stillWatching'],
-    interactions: { wheelVolume: true, doubleClickFullscreen: true },
+    interactions: { wheelVolume: true, doubleClickFullscreen: false },
     household: true,
   },
   youtube: {

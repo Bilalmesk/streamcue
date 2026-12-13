@@ -214,10 +214,11 @@ test('double-click on player controls is left alone', () => {
   void video;
 });
 
-test('Netflix and YouTube pick up the new interaction capabilities', () => {
+test('Netflix and YouTube keep their native double-click fullscreen gesture', () => {
   const netflix = setup({ site: sites.SITES.netflix });
   netflix.interactions.attach();
-  assert.equal((netflix.doc.listeners.get('dblclick:true') ?? new Set()).size, 1);
+  assert.equal((netflix.doc.listeners.get('wheel:false') ?? new Set()).size, 1);
+  assert.equal((netflix.doc.listeners.get('dblclick:true') ?? new Set()).size, 0);
 
   const youtube = setup({ site: sites.SITES.youtube });
   youtube.interactions.attach();
