@@ -417,6 +417,12 @@ test('Netflix popup only offers Next Episode near the end of playback', async ()
   await popup.reload();
 
   await expect(popup.locator('#skip-action')).toBeDisabled();
+  await popup.locator('#binge-panel summary').click();
+  await popup.locator('#binge-next').uncheck();
+  await expect.poll(() => popup.evaluate(async () => {
+    const { speedKeysSettings } = await chrome.storage.sync.get('speedKeysSettings');
+    return speedKeysSettings?.binge?.nextEpisode ?? false;
+  })).toBe(false);
   await page.locator('video').evaluate((video) => { video.currentTime = 1760; });
   await expect(popup.locator('#skip-action')).toHaveText('Next episode');
   await expect(popup.locator('#skip-action')).toBeEnabled();
