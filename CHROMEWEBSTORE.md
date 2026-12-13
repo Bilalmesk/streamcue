@@ -92,6 +92,7 @@ No login is required for the YouTube test. Netflix, Crunchyroll, and Prime Video
 
 ## Version history
 
+- **3.2.4** — Speed shortcuts update the readout without opening the dock. The mouse wheel shows a temporary volume indicator.
 - **3.2.3** — Netflix handles double-click fullscreen directly, fixing the double toggle in the extension and userscript.
 - **3.2.2** — Fixed double-click to enter and exit fullscreen when a clickable layer covers the video.
 - **3.2.1** — Fixed premature Netflix episode changes. StreamCue checks the playback position before using Next Episode and keeps episode titles out of intro and recap matching.

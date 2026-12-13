@@ -74,7 +74,7 @@ If you imported an older file, use the link above once. With automatic updates e
 ## Install the extension
 
 1. Open `brave://extensions` in Brave, `chrome://extensions` in Chrome, or `edge://extensions` in Edge.
-2. Get the extension ZIP from the [StreamCue release](https://github.com/Bilalmesk/streamcue/releases/tag/v3.2.3) and extract it. If you cloned the repository, use its `netflix-speed-extension` folder.
+2. Get the extension ZIP from the [StreamCue release](https://github.com/Bilalmesk/streamcue/releases/tag/v3.2.4) and extract it. If you cloned the repository, use its `netflix-speed-extension` folder.
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select the folder containing `manifest.json`.
 5. Reload any open streaming tabs.
@@ -154,6 +154,7 @@ Generated files are committed so the userscript and unpacked extension work with
 
 ## Changelog
 
+- **3.2.4** — Speed shortcuts update the readout without opening the dock. The mouse wheel shows a temporary volume indicator.
 - **3.2.3** — Netflix handles double-click fullscreen directly, fixing the double toggle in the extension and userscript.
 - **3.2.2** — Fixed double-click to enter and exit fullscreen when a clickable layer covers the video.
 - **3.2.1** — Fixed premature Netflix episode changes. StreamCue checks the playback position before using Next Episode and keeps episode titles out of intro and recap matching.

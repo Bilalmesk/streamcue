@@ -122,6 +122,7 @@ function createHostModule() {
         doc,
         win,
         site,
+        onVolumeChange: createDockModule().createVolumeIndicator({ doc, win, site }),
         getVideo: () => player.scan(),
         isEnabled: () => settings.isSiteEnabled(currentSettings, site.id),
         getSettings: () => currentSettings,
@@ -230,6 +231,7 @@ function createHostModule() {
       settings,
       keyboard,
       createDock: docks.createDock,
+      onVolumeChange: docks.createVolumeIndicator({ doc, win, site }),
       binge: binge.createBinge({
         site,
         doc,

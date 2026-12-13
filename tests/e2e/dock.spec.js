@@ -111,7 +111,7 @@ test('pill starts collapsed and the keyboard drives the video', async ({ page })
   await page.keyboard.press('+');
   await expect.poll(() => videoRate(page)).toBe(1.25);
   await expect(host.locator('.sk-pill-rate')).toHaveText('1.25×');
-  await expect(host.locator('.sk-panel')).toBeVisible();
+  await expect(host.locator('.sk-panel')).toBeHidden();
 
   await page.keyboard.press('+');
   await expect.poll(() => videoRate(page)).toBe(1.5);
@@ -121,10 +121,26 @@ test('pill starts collapsed and the keyboard drives the video', async ({ page })
 
   await page.keyboard.press('-');
   await expect.poll(() => videoRate(page)).toBe(1.5);
+  await expect(host.locator('.sk-pill-rate')).toHaveText('1.5×');
+  await expect(host.locator('.sk-panel')).toBeHidden();
 
   await page.keyboard.press('0');
   await expect.poll(() => videoRate(page)).toBe(1);
   await expect(host.locator('.sk-pill-rate')).toHaveText('1×');
+});
+
+test('wheel volume shows a temporary percentage without opening the speed panel', async ({ page }) => {
+  const video = page.locator('video');
+  await video.evaluate((element) => { element.volume = 0.5; });
+  await video.hover();
+  await page.mouse.wheel(0, -100);
+
+  const indicator = page.locator('.volume[role="status"]');
+  await expect(indicator).toHaveText('Volume 55%');
+  await expect(page.locator(`${HOST} .sk-panel`)).toBeHidden();
+  await page.mouse.wheel(0, 100);
+  await expect(indicator).toHaveText('Volume 50%');
+  await expect(indicator).toBeHidden();
 });
 
 test('presets, slider, and reset update the player', async ({ page }) => {
@@ -238,8 +254,8 @@ test('hiding the dock keeps a transient readout available on key presses', async
   await page.keyboard.press('+');
   await expect(host).toBeVisible();
   await expect.poll(() => videoRate(page)).toBe(1.25);
-
-  await page.waitForTimeout(3000);
+  await expect(host.locator('.sk-pill-rate')).toHaveText('1.25×');
+  await expect(host.locator('.sk-panel')).toBeHidden();
   await expect(host).toBeHidden();
 });
 

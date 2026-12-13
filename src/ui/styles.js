@@ -1,6 +1,36 @@
 'use strict';
 
 function createStylesModule() {
+  const VOLUME_CSS = `
+    .volume {
+      position: fixed;
+      z-index: 2147483647;
+      top: clamp(20px, 7vh, 64px);
+      inset-inline: 0;
+      margin-inline: auto;
+      width: min(184px, calc(100% - 32px));
+      box-sizing: border-box;
+      padding: 11px 14px 12px;
+      border: 1px solid #ffffff33;
+      border-radius: 14px;
+      color: #fff;
+      background: #10191cf5;
+      box-shadow: 0 4px 18px #0005;
+      font: 600 13px / 1.4 system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    .track {
+      display: block;
+      height: 5px;
+      margin-top: 7px;
+      border-radius: 999px;
+      background: linear-gradient(to right,
+        var(--sk-accent, #ffcf76) var(--level, 0%), #697477 var(--level, 0%));
+    }
+  `;
+
   const DOCK_CSS = `
     *, *::before, *::after { box-sizing: border-box; }
 
@@ -130,6 +160,7 @@ function createStylesModule() {
       overflow-y: auto;
     }
 
+    .sk-root[data-pill-only="true"] .sk-panel,
     .sk-panel[hidden],
     .sk-pill[hidden],
     .sk-icon[hidden],
@@ -639,7 +670,7 @@ function createStylesModule() {
     }
   `;
 
-  return { DOCK_CSS };
+  return { DOCK_CSS, VOLUME_CSS };
 }
 
 if (typeof module !== 'undefined' && module.exports) {

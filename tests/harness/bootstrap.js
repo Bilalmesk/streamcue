@@ -84,6 +84,7 @@ const app = apps.createApp({
     getSettings: () => app.getState().settings,
   }),
   createInteractions: interactionsModule.createInteractions,
+  onVolumeChange: docks.createVolumeIndicator({ doc: document, win: harnessWindow, site }),
   loadRate: () => {
     try {
       return rate.parseRate(harnessWindow.localStorage.getItem('speed-keys:rate'));

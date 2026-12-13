@@ -26,6 +26,7 @@ function createAppModule() {
     now = () => Date.now(),
     binge = null,
     createInteractions = null,
+    onVolumeChange,
     onStateChange = null,
     remote = null,
   }) {
@@ -454,9 +455,7 @@ function createAppModule() {
             getVideo: () => player.scan(),
             isEnabled,
             getSettings: () => state.settings,
-            onVolumeChange: (value) => {
-              dock?.notify?.(`Volume ${Math.round(value * 100)}%`);
-            },
+            onVolumeChange,
           });
           interactions.attach();
         } catch {

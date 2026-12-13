@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Netflix Speed Keys
 // @namespace    https://github.com/local/netflix-speed-keys
-// @version      3.2.3
+// @version      3.2.4
 // @updateURL    https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @downloadURL  https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @description  StreamCue — speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube.
@@ -1628,6 +1628,7 @@ function createAppModule() {
     now = () => Date.now(),
     binge = null,
     createInteractions = null,
+    onVolumeChange,
     onStateChange = null,
     remote = null,
   }) {
@@ -2056,9 +2057,7 @@ function createAppModule() {
             getVideo: () => player.scan(),
             isEnabled,
             getSettings: () => state.settings,
-            onVolumeChange: (value) => {
-              dock?.notify?.(`Volume ${Math.round(value * 100)}%`);
-            },
+            onVolumeChange,
           });
           interactions.attach();
         } catch {
@@ -2175,6 +2174,36 @@ function createAppModule() {
 'use strict';
 
 function createStylesModule() {
+  const VOLUME_CSS = `
+    .volume {
+      position: fixed;
+      z-index: 2147483647;
+      top: clamp(20px, 7vh, 64px);
+      inset-inline: 0;
+      margin-inline: auto;
+      width: min(184px, calc(100% - 32px));
+      box-sizing: border-box;
+      padding: 11px 14px 12px;
+      border: 1px solid #ffffff33;
+      border-radius: 14px;
+      color: #fff;
+      background: #10191cf5;
+      box-shadow: 0 4px 18px #0005;
+      font: 600 13px / 1.4 system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    .track {
+      display: block;
+      height: 5px;
+      margin-top: 7px;
+      border-radius: 999px;
+      background: linear-gradient(to right,
+        var(--sk-accent, #ffcf76) var(--level, 0%), #697477 var(--level, 0%));
+    }
+  `;
+
   const DOCK_CSS = `
     *, *::before, *::after { box-sizing: border-box; }
 
@@ -2304,6 +2333,7 @@ function createStylesModule() {
       overflow-y: auto;
     }
 
+    .sk-root[data-pill-only="true"] .sk-panel,
     .sk-panel[hidden],
     .sk-pill[hidden],
     .sk-icon[hidden],
@@ -2813,7 +2843,7 @@ function createStylesModule() {
     }
   `;
 
-  return { DOCK_CSS };
+  return { DOCK_CSS, VOLUME_CSS };
 }
 
 
@@ -2821,6 +2851,38 @@ function createStylesModule() {
 
 function createDockModule() {
   const BRAND = 'StreamCue';
+
+  function createVolumeIndicator({ doc, win, site }) {
+    const host = doc.createElement('div');
+    host.style.cssText = 'all: initial; pointer-events: none';
+    host.style.setProperty('--sk-accent', site.accent);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const styles = doc.createElement('style');
+    styles.textContent = createStylesModule().VOLUME_CSS;
+    const indicator = doc.createElement('div');
+    indicator.className = 'volume';
+    indicator.setAttribute('role', 'status');
+    const label = doc.createElement('span');
+    const track = doc.createElement('span');
+    track.className = 'track';
+    track.setAttribute('aria-hidden', 'true');
+    indicator.append(label, track);
+    shadow.append(styles, indicator);
+
+    let timeout;
+    return (volume) => {
+      const fullscreen = doc.fullscreenElement || doc.webkitFullscreenElement;
+      const parent = fullscreen && fullscreen.tagName !== 'VIDEO'
+        ? fullscreen
+        : doc.body || doc.documentElement;
+      if (host.parentNode !== parent) parent.append(host);
+      const percent = Math.round(volume * 100);
+      label.textContent = `Volume ${percent}%`;
+      track.style.setProperty('--level', `${percent}%`);
+      win.clearTimeout(timeout);
+      timeout = win.setTimeout(() => host.remove(), 1200);
+    };
+  }
 
   function createDock({
     site,
@@ -2849,6 +2911,7 @@ function createDockModule() {
     let collapsed = Boolean(settings.startCollapsed);
     let flashing = false;
     let flashTimer = 0;
+    let speedPreviewTimer = 0;
     let collapseTimer = 0;
     let positionSaveTimer = 0;
     let dragState = null;
@@ -3399,8 +3462,9 @@ function createDockModule() {
       const persistent = videoMode
         ? active && (currentSettings.showDock || !enabled)
         : householdReachable;
-      const transient = videoMode && active && (flashing || settingsOpen());
+      const transient = videoMode && active && (flashing || editing || speedPreviewTimer !== 0);
       const visible = persistent || transient;
+      root.dataset.pillOnly = String(!persistent && !flashing && !editing && speedPreviewTimer !== 0);
 
       host.style.display = visible ? 'block' : 'none';
       root.dataset.visible = String(visible);
@@ -3570,8 +3634,16 @@ function createDockModule() {
       }, 2600);
     }
 
-    function flash(message) {
-      flashVisual(message);
+    function flash() {
+      if (!enabled || !active) return;
+      if (!currentSettings.showDock) {
+        cancel(speedPreviewTimer);
+        speedPreviewTimer = schedule(() => {
+          speedPreviewTimer = 0;
+          renderVisibility();
+        }, 1200);
+        renderVisibility();
+      }
       announceRate();
     }
 
@@ -3590,6 +3662,8 @@ function createDockModule() {
     function setEnabled(value) {
       enabled = Boolean(value);
       if (!enabled) {
+        cancel(speedPreviewTimer);
+        speedPreviewTimer = 0;
         flashing = false;
         root.dataset.flash = 'false';
         cancel(flashTimer);
@@ -3602,6 +3676,8 @@ function createDockModule() {
     function setActive(value) {
       active = Boolean(value);
       if (!active) {
+        cancel(speedPreviewTimer);
+        speedPreviewTimer = 0;
         flashing = false;
         cancel(flashTimer);
         cancel(collapseTimer);
@@ -3818,6 +3894,7 @@ function createDockModule() {
         return currentRate;
       },
       destroy() {
+        cancel(speedPreviewTimer);
         cancel(flashTimer);
         cancel(collapseTimer);
         cancel(positionSaveTimer);
@@ -3829,7 +3906,7 @@ function createDockModule() {
     };
   }
 
-  return { createDock };
+  return { createDock, createVolumeIndicator };
 }
 
 
@@ -4027,6 +4104,7 @@ function createHostModule() {
         doc,
         win,
         site,
+        onVolumeChange: createDockModule().createVolumeIndicator({ doc, win, site }),
         getVideo: () => player.scan(),
         isEnabled: () => settings.isSiteEnabled(currentSettings, site.id),
         getSettings: () => currentSettings,
@@ -4135,6 +4213,7 @@ function createHostModule() {
       settings,
       keyboard,
       createDock: docks.createDock,
+      onVolumeChange: docks.createVolumeIndicator({ doc, win, site }),
       binge: binge.createBinge({
         site,
         doc,

@@ -3,6 +3,38 @@
 function createDockModule() {
   const BRAND = 'StreamCue';
 
+  function createVolumeIndicator({ doc, win, site }) {
+    const host = doc.createElement('div');
+    host.style.cssText = 'all: initial; pointer-events: none';
+    host.style.setProperty('--sk-accent', site.accent);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const styles = doc.createElement('style');
+    styles.textContent = createStylesModule().VOLUME_CSS;
+    const indicator = doc.createElement('div');
+    indicator.className = 'volume';
+    indicator.setAttribute('role', 'status');
+    const label = doc.createElement('span');
+    const track = doc.createElement('span');
+    track.className = 'track';
+    track.setAttribute('aria-hidden', 'true');
+    indicator.append(label, track);
+    shadow.append(styles, indicator);
+
+    let timeout;
+    return (volume) => {
+      const fullscreen = doc.fullscreenElement || doc.webkitFullscreenElement;
+      const parent = fullscreen && fullscreen.tagName !== 'VIDEO'
+        ? fullscreen
+        : doc.body || doc.documentElement;
+      if (host.parentNode !== parent) parent.append(host);
+      const percent = Math.round(volume * 100);
+      label.textContent = `Volume ${percent}%`;
+      track.style.setProperty('--level', `${percent}%`);
+      win.clearTimeout(timeout);
+      timeout = win.setTimeout(() => host.remove(), 1200);
+    };
+  }
+
   function createDock({
     site,
     settings,
@@ -30,6 +62,7 @@ function createDockModule() {
     let collapsed = Boolean(settings.startCollapsed);
     let flashing = false;
     let flashTimer = 0;
+    let speedPreviewTimer = 0;
     let collapseTimer = 0;
     let positionSaveTimer = 0;
     let dragState = null;
@@ -580,8 +613,9 @@ function createDockModule() {
       const persistent = videoMode
         ? active && (currentSettings.showDock || !enabled)
         : householdReachable;
-      const transient = videoMode && active && (flashing || settingsOpen());
+      const transient = videoMode && active && (flashing || editing || speedPreviewTimer !== 0);
       const visible = persistent || transient;
+      root.dataset.pillOnly = String(!persistent && !flashing && !editing && speedPreviewTimer !== 0);
 
       host.style.display = visible ? 'block' : 'none';
       root.dataset.visible = String(visible);
@@ -751,8 +785,16 @@ function createDockModule() {
       }, 2600);
     }
 
-    function flash(message) {
-      flashVisual(message);
+    function flash() {
+      if (!enabled || !active) return;
+      if (!currentSettings.showDock) {
+        cancel(speedPreviewTimer);
+        speedPreviewTimer = schedule(() => {
+          speedPreviewTimer = 0;
+          renderVisibility();
+        }, 1200);
+        renderVisibility();
+      }
       announceRate();
     }
 
@@ -771,6 +813,8 @@ function createDockModule() {
     function setEnabled(value) {
       enabled = Boolean(value);
       if (!enabled) {
+        cancel(speedPreviewTimer);
+        speedPreviewTimer = 0;
         flashing = false;
         root.dataset.flash = 'false';
         cancel(flashTimer);
@@ -783,6 +827,8 @@ function createDockModule() {
     function setActive(value) {
       active = Boolean(value);
       if (!active) {
+        cancel(speedPreviewTimer);
+        speedPreviewTimer = 0;
         flashing = false;
         cancel(flashTimer);
         cancel(collapseTimer);
@@ -999,6 +1045,7 @@ function createDockModule() {
         return currentRate;
       },
       destroy() {
+        cancel(speedPreviewTimer);
         cancel(flashTimer);
         cancel(collapseTimer);
         cancel(positionSaveTimer);
@@ -1010,7 +1057,7 @@ function createDockModule() {
     };
   }
 
-  return { createDock };
+  return { createDock, createVolumeIndicator };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
