@@ -204,7 +204,7 @@ test('popup explains when the active tab has no supported player', async () => {
   await expect(page.locator('#unsupported')).toBeVisible();
   await expect(page.locator('#supported')).toBeHidden();
   await expect(page.locator('#unsupported')).toContainText('No supported player here');
-  await expect(page.locator('#version')).toHaveText(/^v3\.2\.5$/);
+  await expect(page.locator('#version')).toHaveText(/^v3\.2\.6$/);
 
   await page.close();
 });
@@ -415,7 +415,7 @@ test('Netflix owns fullscreen with both StreamCue builds installed', async () =>
   await page.close();
 });
 
-test('Netflix popup allows a manual advance while automation waits for playback to end', async () => {
+test('Netflix post-play choices allow a manual advance while automation waits for playback to end', async () => {
   const page = await context.newPage();
   await page.goto(`https://www.netflix.com:${SITE_PORT}/watch`);
 
@@ -470,12 +470,21 @@ test('Netflix popup allows a manual advance while automation waits for playback 
     const { speedKeysSettings } = await chrome.storage.sync.get('speedKeysSettings');
     return speedKeysSettings?.binge?.nextEpisode ?? false;
   })).toBe(false);
-  await video.evaluate((element) => { element.currentTime = 1.95; });
+  await page.evaluate(() => {
+    const next = document.querySelector('#next-episode');
+    const group = document.createElement('div');
+    const watchCredits = document.createElement('button');
+    watchCredits.textContent = 'Watch Credits';
+    watchCredits.addEventListener('click', () => { window.__watchedCredits = true; });
+    next.before(group);
+    group.append(watchCredits, next);
+  });
   await expect(popup.locator('#skip-action')).toHaveText('Next episode');
   await expect(popup.locator('#skip-action')).toBeEnabled();
   await popup.locator('#skip-action').click();
   await expect(popup.locator('#status')).toHaveText('Next episode');
   await expect.poll(() => page.evaluate(() => window.__nextClicked)).toBe(1);
+  expect(await page.evaluate(() => window.__watchedCredits)).toBeUndefined();
 
   await page.evaluate(() => {
     const button = document.querySelector('#next-episode');
@@ -492,6 +501,7 @@ test('Netflix popup allows a manual advance while automation waits for playback 
     return speedKeysSettings?.binge?.nextEpisode;
   })).toBe(true);
   // The control is already visible while the video is paused in the closing frames.
+  await video.evaluate((element) => { element.currentTime = 1.95; });
   await expect(page.locator('#next-episode')).not.toHaveAttribute('data-ended-when-clicked', /./);
   await video.evaluate((element) => element.play());
   await expect(page.locator('#next-episode')).toHaveAttribute('data-ended-when-clicked', 'true');

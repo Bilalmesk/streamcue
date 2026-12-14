@@ -92,6 +92,7 @@ No login is required for the YouTube test. Netflix, Crunchyroll, and Prime Video
 
 ## Version history
 
+- **3.2.6** — The Netflix popup offers Next Episode when Netflix shows it beside Watch Credits. Automatic advance waits for playback to finish.
 - **3.2.5** — StreamCue waits for playback to finish before automatically using Next Episode or Skip Credits.
 - **3.2.4** — Speed shortcuts update the readout without opening the dock. The mouse wheel shows a temporary volume indicator.
 - **3.2.3** — Netflix handles double-click fullscreen directly, fixing the double toggle in the extension and userscript.

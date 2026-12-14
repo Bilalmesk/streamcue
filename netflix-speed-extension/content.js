@@ -1104,7 +1104,35 @@ function createBingeModule() {
     return DENY_PATTERNS.some((pattern) => pattern.test(text));
   }
 
-  function findAction({ doc, site, kinds, clicked, win } = {}) {
+  function isClickable(element, win) {
+    return element.disabled !== true && element.getAttribute?.('aria-disabled') !== 'true'
+      && isVisible(element, win);
+  }
+
+  function isNetflixNext(element, text) {
+    return element.getAttribute?.('data-uia') === 'control-button-next'
+      || PATTERNS.next.some((pattern) => pattern.test(text));
+  }
+
+  function isWatchCredits(element) {
+    const label = element.getAttribute?.('aria-label') || element.textContent || '';
+    return /^watch\s+credits$/i.test(label.trim());
+  }
+
+  function findNetflixPostPlay(candidates, win) {
+    const watchCredits = candidates.filter((element) => isWatchCredits(element) && isClickable(element, win));
+    if (!watchCredits.length) return [];
+
+    return candidates.filter((element) => {
+      if (watchCredits.includes(element) || !isNetflixNext(element, elementText(element))) return false;
+      const group = element.parentElement;
+      return [group, group?.parentElement].some((container) =>
+        container && container.tagName !== 'BODY' && container.tagName !== 'HTML'
+        && watchCredits.some((credits) => container.contains(credits)));
+    });
+  }
+
+  function findAction({ doc, site, kinds, clicked, win, requirePostPlay = false } = {}) {
     if (!doc || typeof doc.querySelectorAll !== 'function' || !site) return null;
 
     const allowed = new Set(Array.isArray(site.binge) ? site.binge : []);
@@ -1116,23 +1144,25 @@ function createBingeModule() {
 
     const candidates = collectCandidates(doc, site);
     if (!candidates.length) return null;
+    const netflixNext = site.id === 'netflix' && wanted.includes('next');
+    const postPlay = netflixNext ? findNetflixPostPlay(candidates, win) : [];
+    const nextCandidates = postPlay.length || requirePostPlay ? postPlay : candidates;
 
     for (const kind of wanted) {
       const patterns = PATTERNS[kind];
 
-      for (const element of candidates) {
+      for (const element of kind === 'next' ? nextCandidates : candidates) {
         if (clicked?.has?.(element)) continue;
-        if (element.disabled === true || element.getAttribute?.('aria-disabled') === 'true') {
-          continue;
-        }
-        if (!isVisible(element, win)) continue;
+        if (!isClickable(element, win)) continue;
+        if (site.id === 'netflix' && isWatchCredits(element)) continue;
 
         const text = elementText(element);
         if (!text || isDenied(text)) continue;
 
         // End controls can contain an episode title that matches intro or recap.
-        const nextControl = (site.id === 'netflix' && element.getAttribute?.('data-uia') === 'control-button-next')
-          || PATTERNS.next.some((pattern) => pattern.test(text));
+        const nextControl = site.id === 'netflix'
+          ? isNetflixNext(element, text)
+          : PATTERNS.next.some((pattern) => pattern.test(text));
         const creditsControl = allowed.has('credits') && PATTERNS.credits.some((pattern) => pattern.test(text));
         const endAction = nextControl ? 'next' : creditsControl ? 'credits' : null;
         if (endAction ? kind === endAction : patterns.some((pattern) => pattern.test(text))) {
@@ -1165,6 +1195,7 @@ function createBingeModule() {
     }
 
     function findAvailableAction(kinds, automatic) {
+      let requirePostPlay = false;
       if (automatic && (kinds.includes('next') || kinds.includes('credits'))) {
         if (getVideo?.()?.ended !== true) {
           kinds = kinds.filter((kind) => kind !== 'next' && kind !== 'credits');
@@ -1174,9 +1205,9 @@ function createBingeModule() {
         const nearEnd = Number.isFinite(duration) && duration > 0
           && Number.isFinite(currentTime) && currentTime >= duration * 0.9
           && duration - currentTime <= 120;
-        if (!nearEnd) kinds = kinds.filter((kind) => kind !== 'next');
+        requirePostPlay = !nearEnd;
       }
-      return findAction({ doc, site, kinds, clicked, win });
+      return findAction({ doc, site, kinds, clicked, win, requirePostPlay });
     }
 
     function scan({ manual = false, kinds: explicitKinds } = {}) {

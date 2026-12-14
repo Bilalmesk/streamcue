@@ -498,6 +498,28 @@ test('early credits and next controls cannot cut off Crunchyroll or Prime Video'
   }
 });
 
+test('Netflix offers a manual Next Episode choice when Watch Credits is shown beside it', () => {
+  const { createBinge } = createBingeModule();
+  const toolbarNext = fakeButton('Next Episode', { dataUia: 'control-button-next' });
+  const watchCredits = fakeButton('Watch Credits');
+  const postPlayNext = fakeButton('Next Episode');
+  postPlayNext.parentElement = { contains: (button) => button === watchCredits };
+  const scanner = createBinge({
+    site: sites.SITES.netflix,
+    doc: fakeDoc([toolbarNext, watchCredits, postPlayNext]),
+    win: fakeWin(),
+    getVideo: () => ({ duration: 1800, currentTime: 1660, ended: false }),
+    getSettings: () => ({ binge: { nextEpisode: true } }),
+  });
+
+  assert.equal(scanner.peek()?.kind, 'next');
+  assert.equal(scanner.scan(), null);
+  assert.equal(scanner.scan({ manual: true }), null);
+  assert.equal(scanner.scan({ kinds: ['next'] })?.kind, 'next');
+  assert.equal(postPlayNext.clicks, 1);
+  assert.equal(toolbarNext.clicks + watchCredits.clicks, 0);
+});
+
 test('YouTube automation ignores visible episode and credit controls', () => {
   const { createBinge } = createBingeModule();
   const scanner = createBinge({
