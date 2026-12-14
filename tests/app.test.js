@@ -440,12 +440,12 @@ test('state changes fire the host callback for the frame bridge', async () => {
   assert.ok(seen.length > before, 'each tick publishes a heartbeat');
 });
 
-function fakeRemote({ active = true, rate = 1, skippable = null } = {}) {
+function fakeRemote({ active = true, rate = 1, skippable = null, automaticSkip = skippable } = {}) {
   const calls = [];
   return {
     calls,
     hasPlayer: () => active,
-    state: () => ({ active, rate, skippable }),
+    state: () => ({ active, rate, skippable, automaticSkip }),
     setRate: (value) => {
       calls.push({ type: 'set-rate', value });
       rate = value;
@@ -516,6 +516,22 @@ test('dock steps work when the video is inside the Crunchyroll frame', async () 
   assert.equal(dock.updates.at(-1), 1.5);
   dock.onStep(-1);
   assert.deepEqual(remote.calls.at(-1), { type: 'set-rate', value: 1.25 });
+});
+
+test('Crunchyroll can show a manual Next Episode action before automatic advancement is allowed', async () => {
+  const next = { kind: 'next', label: 'Next Episode' };
+  const remote = fakeRemote({ skippable: next, automaticSkip: null });
+  const { app, dock } = await setupBinge({
+    site: { id: 'crunchyroll', label: 'Crunchyroll' },
+    video: null,
+    remote,
+    storedSettings: { binge: { nextEpisode: true } },
+  });
+
+  app.tickForTest();
+  assert.deepEqual(app.getState().skippable, next);
+  assert.deepEqual(remote.calls, []);
+  assert.deepEqual(dock.notifies, []);
 });
 
 test('dock jumps clamp at either end and refresh the remaining time', async () => {

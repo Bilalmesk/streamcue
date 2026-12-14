@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Netflix Speed Keys
 // @namespace    https://github.com/local/netflix-speed-keys
-// @version      3.2.4
+// @version      3.2.5
 // @updateURL    https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @downloadURL  https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @description  StreamCue — speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube.
@@ -1146,12 +1146,12 @@ function createBingeModule() {
         const text = elementText(element);
         if (!text || isDenied(text)) continue;
 
-        // A Netflix next-episode control can include the episode title in its text.
-        const nextControl = site.id === 'netflix' && (
-          element.getAttribute?.('data-uia') === 'control-button-next'
-          || PATTERNS.next.some((pattern) => pattern.test(text))
-        );
-        if (nextControl ? kind === 'next' : patterns.some((pattern) => pattern.test(text))) {
+        // End controls can contain an episode title that matches intro or recap.
+        const nextControl = (site.id === 'netflix' && element.getAttribute?.('data-uia') === 'control-button-next')
+          || PATTERNS.next.some((pattern) => pattern.test(text));
+        const creditsControl = allowed.has('credits') && PATTERNS.credits.some((pattern) => pattern.test(text));
+        const endAction = nextControl ? 'next' : creditsControl ? 'credits' : null;
+        if (endAction ? kind === endAction : patterns.some((pattern) => pattern.test(text))) {
           return {
             kind,
             element,
@@ -1175,8 +1175,17 @@ function createBingeModule() {
       return ACTION_ORDER.filter((kind) => isAvailable(kind));
     }
 
-    function findAvailableAction(kinds) {
-      if (site.id === 'netflix' && kinds.includes('next')) {
+    function automaticKinds() {
+      const settings = getSettings?.()?.binge ?? {};
+      return availableKinds().filter((kind) => settings[SETTING_BY_KIND[kind]] === true);
+    }
+
+    function findAvailableAction(kinds, automatic) {
+      if (automatic && (kinds.includes('next') || kinds.includes('credits'))) {
+        if (getVideo?.()?.ended !== true) {
+          kinds = kinds.filter((kind) => kind !== 'next' && kind !== 'credits');
+        }
+      } else if (!automatic && site.id === 'netflix' && kinds.includes('next')) {
         const { duration, currentTime } = getVideo?.() ?? {};
         const nearEnd = Number.isFinite(duration) && duration > 0
           && Number.isFinite(currentTime) && currentTime >= duration * 0.9
@@ -1189,19 +1198,18 @@ function createBingeModule() {
     function scan({ manual = false, kinds: explicitKinds } = {}) {
       if (!site || !doc) return null;
 
-      const settings = getSettings?.() ?? {};
-      const bingeSettings = settings.binge ?? {};
-
+      const explicit = Array.isArray(explicitKinds) && explicitKinds.length > 0;
+      const automatic = !explicit && !manual;
       let kinds;
-      if (Array.isArray(explicitKinds) && explicitKinds.length) {
+      if (explicit) {
         kinds = explicitKinds;
       } else if (manual) {
         kinds = MANUAL_KINDS;
       } else {
-        kinds = ACTION_ORDER.filter((kind) => bingeSettings[SETTING_BY_KIND[kind]] === true);
+        kinds = automaticKinds();
       }
 
-      const action = findAvailableAction(kinds);
+      const action = findAvailableAction(kinds, automatic);
       if (!action) return null;
 
       clicked.add(action.element);
@@ -1223,13 +1231,14 @@ function createBingeModule() {
 
     // Reports the currently visible skip action without clicking it. The popup
     // uses this to label its one-tap action; the tick loop uses it opportunistically.
-    function peek({ kinds: explicitKinds } = {}) {
+    function peek({ kinds: explicitKinds, automatic = false } = {}) {
       if (!site || !doc) return null;
 
-      const kinds =
-        Array.isArray(explicitKinds) && explicitKinds.length ? explicitKinds : availableKinds();
+      const kinds = automatic
+        ? automaticKinds()
+        : Array.isArray(explicitKinds) && explicitKinds.length ? explicitKinds : availableKinds();
 
-      const action = findAvailableAction(kinds);
+      const action = findAvailableAction(kinds, automatic);
       if (!action) return null;
       return { kind: action.kind, label: action.label };
     }
@@ -1828,11 +1837,14 @@ function createAppModule() {
     };
 
     function autoSkipRemote() {
-      const skippable = remoteSkippable();
+      const skippable = remote.state?.()?.automaticSkip;
       if (!skippable) return null;
       if (state.settings.binge?.[AUTO_SETTING_BY_KIND[skippable.kind]] !== true) return null;
 
-      remote.skip('auto').then(remoteSkipResult);
+      remote.skip('auto')?.then((response) => {
+        const result = response?.ok ? response.result : null;
+        if (result) dock?.notify?.(KIND_MESSAGES[result.kind] ?? result.label);
+      });
       return skippable;
     }
 
@@ -1872,9 +1884,7 @@ function createAppModule() {
       if (!hasPlayback()) return null;
 
       if (remoteActive()) {
-        const result = autoSkipRemote();
-        if (result) dock?.notify?.(KIND_MESSAGES[result.kind] ?? result.label);
-        return result;
+        return autoSkipRemote();
       }
 
       const result = binge.scan({ manual: false });
@@ -2029,6 +2039,10 @@ function createAppModule() {
       if (!doc.hidden) scan();
     }
 
+    function onPlaybackEnded(event) {
+      if (event.target === player.scan()) autoSkip();
+    }
+
     async function start() {
       if (started) return;
 
@@ -2094,6 +2108,7 @@ function createAppModule() {
 
       if (typeof doc?.addEventListener === 'function') {
         doc.addEventListener('visibilitychange', onVisibilityChange);
+        doc.addEventListener('ended', onPlaybackEnded, true);
       }
 
       unsubscribeSettings = settingsStore.subscribe(applyExternalSettings);
@@ -2109,6 +2124,7 @@ function createAppModule() {
       win.removeEventListener?.('popstate', queueScan);
       win.removeEventListener?.('pageshow', queueScan);
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      doc?.removeEventListener?.('ended', onPlaybackEnded, true);
       win.clearInterval?.(intervalId);
       observer?.disconnect();
       unsubscribeSettings?.();
@@ -4043,6 +4059,7 @@ function createHostModule() {
       site,
       doc,
       win,
+      getVideo: () => videos.findVideo(site, doc),
       getSettings: () => currentSettings,
     });
 
@@ -4053,7 +4070,8 @@ function createHostModule() {
         active: Boolean(video),
         rate: current,
         remaining: rate.remainingSeconds(video),
-        skippable: bingeInstance.peek({ kinds: bingeInstance.availableKinds() }),
+        skippable: bingeInstance.peek(),
+        automaticSkip: bingeInstance.peek({ automatic: true }),
       };
     }
 
@@ -4117,7 +4135,7 @@ function createHostModule() {
     win.setInterval(() => bridge.publish(), 1000);
 
     if (typeof doc?.addEventListener === 'function') {
-      for (const eventName of ['loadedmetadata', 'play', 'playing', 'ratechange', 'seeked']) {
+      for (const eventName of ['loadedmetadata', 'play', 'playing', 'ratechange', 'seeked', 'ended']) {
         doc.addEventListener(eventName, () => bridge.publish(), true);
       }
     }

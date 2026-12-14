@@ -61,6 +61,7 @@ function createHostModule() {
       site,
       doc,
       win,
+      getVideo: () => videos.findVideo(site, doc),
       getSettings: () => currentSettings,
     });
 
@@ -71,7 +72,8 @@ function createHostModule() {
         active: Boolean(video),
         rate: current,
         remaining: rate.remainingSeconds(video),
-        skippable: bingeInstance.peek({ kinds: bingeInstance.availableKinds() }),
+        skippable: bingeInstance.peek(),
+        automaticSkip: bingeInstance.peek({ automatic: true }),
       };
     }
 
@@ -135,7 +137,7 @@ function createHostModule() {
     win.setInterval(() => bridge.publish(), 1000);
 
     if (typeof doc?.addEventListener === 'function') {
-      for (const eventName of ['loadedmetadata', 'play', 'playing', 'ratechange', 'seeked']) {
+      for (const eventName of ['loadedmetadata', 'play', 'playing', 'ratechange', 'seeked', 'ended']) {
         doc.addEventListener(eventName, () => bridge.publish(), true);
       }
     }

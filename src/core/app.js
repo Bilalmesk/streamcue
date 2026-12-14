@@ -226,11 +226,14 @@ function createAppModule() {
     };
 
     function autoSkipRemote() {
-      const skippable = remoteSkippable();
+      const skippable = remote.state?.()?.automaticSkip;
       if (!skippable) return null;
       if (state.settings.binge?.[AUTO_SETTING_BY_KIND[skippable.kind]] !== true) return null;
 
-      remote.skip('auto').then(remoteSkipResult);
+      remote.skip('auto')?.then((response) => {
+        const result = response?.ok ? response.result : null;
+        if (result) dock?.notify?.(KIND_MESSAGES[result.kind] ?? result.label);
+      });
       return skippable;
     }
 
@@ -270,9 +273,7 @@ function createAppModule() {
       if (!hasPlayback()) return null;
 
       if (remoteActive()) {
-        const result = autoSkipRemote();
-        if (result) dock?.notify?.(KIND_MESSAGES[result.kind] ?? result.label);
-        return result;
+        return autoSkipRemote();
       }
 
       const result = binge.scan({ manual: false });
@@ -427,6 +428,10 @@ function createAppModule() {
       if (!doc.hidden) scan();
     }
 
+    function onPlaybackEnded(event) {
+      if (event.target === player.scan()) autoSkip();
+    }
+
     async function start() {
       if (started) return;
 
@@ -492,6 +497,7 @@ function createAppModule() {
 
       if (typeof doc?.addEventListener === 'function') {
         doc.addEventListener('visibilitychange', onVisibilityChange);
+        doc.addEventListener('ended', onPlaybackEnded, true);
       }
 
       unsubscribeSettings = settingsStore.subscribe(applyExternalSettings);
@@ -507,6 +513,7 @@ function createAppModule() {
       win.removeEventListener?.('popstate', queueScan);
       win.removeEventListener?.('pageshow', queueScan);
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      doc?.removeEventListener?.('ended', onPlaybackEnded, true);
       win.clearInterval?.(intervalId);
       observer?.disconnect();
       unsubscribeSettings?.();

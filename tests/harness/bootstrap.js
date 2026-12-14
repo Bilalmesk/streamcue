@@ -81,6 +81,7 @@ const app = apps.createApp({
     site,
     doc: document,
     win: harnessWindow,
+    getVideo: () => videos.findVideo(site, document),
     getSettings: () => app.getState().settings,
   }),
   createInteractions: interactionsModule.createInteractions,

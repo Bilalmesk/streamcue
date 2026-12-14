@@ -436,7 +436,7 @@ test('scan accepts an explicit kind list for the popup action', () => {
   assert.equal(credits.clicks, 1);
 });
 
-test('Netflix waits until the end of each episode before advancing', () => {
+test('Netflix requires playback to finish before automatically advancing', () => {
   const { createBinge } = createBingeModule();
   const video = { currentTime: 15, duration: 1800 };
   let next = fakeButton('Next Episode', { dataUia: 'control-button-next' });
@@ -455,14 +455,59 @@ test('Netflix waits until the end of each episode before advancing', () => {
   assert.equal(instance.scan(), null);
 
   video.duration = 1800;
-  video.currentTime = 1760;
+  video.currentTime = 1799.8;
+  assert.equal(instance.scan(), null);
+  assert.equal(instance.peek({ automatic: true }), null);
+  assert.equal(instance.peek()?.kind, 'next');
+
+  // A seek to the last frame is not proof that playback completed.
+  video.currentTime = 1800;
+  assert.equal(instance.scan(), null);
+  video.ended = true;
   assert.equal(instance.scan()?.kind, 'next');
   assert.equal(next.clicks, 1);
 
   next = fakeButton('Next Episode', { dataUia: 'control-button-next' });
   video.currentTime = 0;
+  video.ended = false;
   assert.equal(instance.scan(), null);
   assert.equal(next.clicks, 0);
+});
+
+test('early credits and next controls cannot cut off Crunchyroll or Prime Video', () => {
+  for (const site of [sites.SITES.crunchyroll, sites.SITES.primevideo]) {
+    const { createBinge } = createBingeModule();
+    const video = { duration: 1800, currentTime: 1798, ended: false };
+    const credits = fakeButton('Skip Credits');
+    const next = fakeButton('Next Episode: Recap of the Case');
+    const scanner = createBinge({
+      site,
+      doc: fakeDoc([credits, next]),
+      getVideo: () => video,
+      getSettings: () => ({ binge: { nextEpisode: true, skipCredits: true, skipRecap: true } }),
+    });
+
+    assert.equal(scanner.scan(), null, site.label);
+    assert.equal(scanner.peek({ automatic: true }), null, site.label);
+    assert.equal(credits.clicks + next.clicks, 0, site.label);
+    assert.equal(scanner.peek()?.kind, 'credits', site.label);
+    video.currentTime = 1800;
+    video.ended = true;
+    assert.equal(scanner.scan()?.kind, 'credits', site.label);
+    assert.equal(scanner.scan()?.kind, 'next', site.label);
+  }
+});
+
+test('YouTube automation ignores visible episode and credit controls', () => {
+  const { createBinge } = createBingeModule();
+  const scanner = createBinge({
+    site: sites.SITES.youtube,
+    doc: fakeDoc([fakeButton('Skip Credits'), fakeButton('Next Episode')]),
+    getVideo: () => ({ ended: true }),
+    getSettings: () => ({ binge: { nextEpisode: true, skipCredits: true } }),
+  });
+  assert.equal(scanner.scan(), null);
+  assert.equal(scanner.peek({ automatic: true }), null);
 });
 
 test('Netflix episode navigation cannot match default intro or recap automation', () => {
