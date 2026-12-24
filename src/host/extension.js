@@ -21,6 +21,17 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
     let reported = false;
     let probe = 0;
 
+    // One short line, no devtools: what missed, and which player build it
+    // missed on. "Quality patch failed" alone leaves the user nothing to
+    // report and nothing to screenshot.
+    function qualityFailureText(prefix, data) {
+      const missed = Array.isArray(data.missed) ? data.missed.filter(Boolean) : [];
+      const first = missed[0] || 'unknown anchor';
+      const more = missed.length > 1 ? ` +${missed.length - 1}` : '';
+      const version = data.playerVersion ? ` · ${data.playerVersion}` : '';
+      return `${prefix}: ${first}${more}${version}`;
+    }
+
     function announce(message) {
       if (reported) return;
       reported = true;
@@ -46,8 +57,8 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       const data = event.data;
       if (!data || data.type !== 'streamcue-quality') return;
 
-      if (data.outcome === 'failed') announce('Quality patch failed, stock player');
-      else if (data.outcome === 'partial') announce('Quality patch partly applied');
+      if (data.outcome === 'failed') announce(qualityFailureText('Patch failed', data));
+      else if (data.outcome === 'partial') announce(qualityFailureText('Patch partial', data));
       else if (data.outcome === 'lever-failed') {
         // Switched on but not working here. "Off" stays silent, so the two
         // states never look the same.

@@ -2690,6 +2690,13 @@ function createStylesModule() {
       text-overflow: ellipsis;
     }
 
+    .sk-root[data-flash-wrap="true"] .sk-hint {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      line-height: 1.3;
+    }
+
     .sk-slider {
       --sk-slider-track: 6px;
       --sk-slider-thumb: 18px;
@@ -3880,11 +3887,17 @@ function createDockModule() {
         expand();
       }
 
+      // Long automatic messages (a quality diagnostic, say) wrap instead of
+      // being cut to an ellipsis, so the whole line is readable in one shot.
+      if (String(message || '').length > 24) root.dataset.flashWrap = 'true';
+      else delete root.dataset.flashWrap;
+
       root.dataset.flash = 'true';
       cancel(flashTimer);
       flashTimer = schedule(() => {
         flashing = false;
         root.dataset.flash = 'false';
+        delete root.dataset.flashWrap;
         hint.textContent = 'subtitles in sync';
         renderVisibility();
       }, 2600);
@@ -4571,6 +4584,17 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
     let reported = false;
     let probe = 0;
 
+    // One short line, no devtools: what missed, and which player build it
+    // missed on. "Quality patch failed" alone leaves the user nothing to
+    // report and nothing to screenshot.
+    function qualityFailureText(prefix, data) {
+      const missed = Array.isArray(data.missed) ? data.missed.filter(Boolean) : [];
+      const first = missed[0] || 'unknown anchor';
+      const more = missed.length > 1 ? ` +${missed.length - 1}` : '';
+      const version = data.playerVersion ? ` · ${data.playerVersion}` : '';
+      return `${prefix}: ${first}${more}${version}`;
+    }
+
     function announce(message) {
       if (reported) return;
       reported = true;
@@ -4596,8 +4620,8 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       const data = event.data;
       if (!data || data.type !== 'streamcue-quality') return;
 
-      if (data.outcome === 'failed') announce('Quality patch failed, stock player');
-      else if (data.outcome === 'partial') announce('Quality patch partly applied');
+      if (data.outcome === 'failed') announce(qualityFailureText('Patch failed', data));
+      else if (data.outcome === 'partial') announce(qualityFailureText('Patch partial', data));
       else if (data.outcome === 'lever-failed') {
         // Switched on but not working here. "Off" stays silent, so the two
         // states never look the same.

@@ -261,6 +261,13 @@ function createStylesModule() {
       text-overflow: ellipsis;
     }
 
+    .sk-root[data-flash-wrap="true"] .sk-hint {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      line-height: 1.3;
+    }
+
     .sk-slider {
       --sk-slider-track: 6px;
       --sk-slider-thumb: 18px;

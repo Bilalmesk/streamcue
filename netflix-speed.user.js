@@ -2706,6 +2706,13 @@ function createStylesModule() {
       text-overflow: ellipsis;
     }
 
+    .sk-root[data-flash-wrap="true"] .sk-hint {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      line-height: 1.3;
+    }
+
     .sk-slider {
       --sk-slider-track: 6px;
       --sk-slider-thumb: 18px;
@@ -3896,11 +3903,17 @@ function createDockModule() {
         expand();
       }
 
+      // Long automatic messages (a quality diagnostic, say) wrap instead of
+      // being cut to an ellipsis, so the whole line is readable in one shot.
+      if (String(message || '').length > 24) root.dataset.flashWrap = 'true';
+      else delete root.dataset.flashWrap;
+
       root.dataset.flash = 'true';
       cancel(flashTimer);
       flashTimer = schedule(() => {
         flashing = false;
         root.dataset.flash = 'false';
+        delete root.dataset.flashWrap;
         hint.textContent = 'subtitles in sync';
         renderVisibility();
       }, 2600);
