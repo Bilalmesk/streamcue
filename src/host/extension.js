@@ -134,7 +134,9 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
         onPin: (level) => {
           postToPlayerFrames({
             type: 'streamcue-quality-pin',
-            bitrate: level.bitrate,
+            // The menu addresses a level by its position, not by its bitrate.
+            index: level.index,
+            kbps: level.kbps,
             height: level.height,
           });
           setTimeout(refresh, 900);

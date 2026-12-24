@@ -327,20 +327,39 @@ function createQualityPanelModule() {
   // The levels are the options in Netflix's own bitrate menu: the player builds
   // that list from the streams it has for this title, so it is the title's real
   // ladder rather than a guess. The working extension drives the same select.
+  // Netflix's own bitrate menu labels each option "<kbps> / <VMAF>", for
+  // example "346 / 74". That is the player's reading of the stream, so it is
+  // read as it is written rather than converted from the option's value, which
+  // is a different number and was showing as 0 kbps.
+  function parseMenuText(text) {
+    const raw = String(text ?? '').trim();
+    const pair = raw.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (pair) return { kbps: Number(pair[1]), vmaf: Number(pair[2]) };
+    if (/^\d+$/.test(raw)) return { kbps: Number(raw), vmaf: null };
+    return { kbps: null, vmaf: null };
+  }
+
   function levelsFromMenuOptions(options) {
     if (!options || typeof options.length !== 'number') return [];
 
     const levels = [];
     for (let index = 0; index < options.length; index += 1) {
       const option = options[index];
-      const bitrate = Number(option?.value ?? option?.getAttribute?.('value'));
-      if (!Number.isFinite(bitrate) || bitrate <= 0) continue;
+      const text = String(option?.textContent ?? option?.label ?? '').trim();
+      const parsed = parseMenuText(text);
 
-      const raw = String(option?.textContent ?? option?.label ?? '').trim();
-      // Netflix labels these options with the bitrate in kbps.
-      const label = /^\d+$/.test(raw) ? formatBitrate(Number(raw) * 1000) || raw : raw;
+      // Fall back to the option's own value when the label carries no number.
+      const value = Number(option?.value ?? option?.getAttribute?.('value'));
+      const kbps = parsed.kbps ?? (Number.isFinite(value) && value > 0 ? value : null);
+      if (!kbps || kbps <= 0) continue;
 
-      levels.push({ bitrate, label: label || formatBitrate(bitrate) || `${bitrate}` });
+      levels.push({
+        index,
+        kbps,
+        vmaf: parsed.vmaf,
+        bitrate: kbps * 1000,
+        label: text || `${kbps}`,
+      });
     }
 
     return levels;
@@ -455,7 +474,11 @@ function createQualityPanelModule() {
 
       const resolution = formatResolution(state?.resolution?.width, state?.resolution?.height);
       const bitrate = formatBitrate(state?.bitrate);
-      nowLine.textContent = `${resolution || 'resolution unknown'} · ${bitrate || 'bitrate unknown'}`;
+      const vmaf = Number(state?.vmaf);
+      const vmafPart = bitrate && Number.isFinite(vmaf) && vmaf > 0 ? ` · VMAF ${vmaf}` : '';
+      nowLine.textContent = `${resolution || 'resolution unknown'} · ${
+        bitrate || 'bitrate unknown'
+      }${vmafPart}`;
 
       noteLine.textContent = Array.isArray(state?.notes) ? state.notes.join(' · ') : '';
       noteLine.hidden = noteLine.textContent === '';
@@ -476,7 +499,9 @@ function createQualityPanelModule() {
         button.type = 'button';
         button.textContent = level.label || (level.height ? `${level.height}p` : 'level');
         button.title = formatBitrate(level.bitrate) || '';
-        const isPinned = pinned !== null && (pinned === level.bitrate || pinned === level.height);
+        const isPinned =
+          pinned !== null &&
+          (pinned === level.kbps || pinned === level.bitrate || pinned === level.height);
         button.setAttribute('aria-pressed', String(isPinned));
         button.addEventListener('click', () => onPin(level));
         buttonRow.append(button);
@@ -528,6 +553,7 @@ function createQualityPanelModule() {
     formatBitrate,
     formatResolution,
     normalizeLevels,
+    parseMenuText,
     levelsFromMenuOptions,
     readState,
     findOptionIndex,
@@ -688,7 +714,7 @@ function createQualityPanelModule() {
   // menu with its own shortcut, pick the last entry in both selects (the
   // highest bitrate), and press Override. This is what pins the stream to the
   // top rung instead of letting ABR settle lower.
-  function forceMaxBitrate(onDone, targetBitrate = null) {
+  function forceMaxBitrate(onDone, targetIndex = null) {
     const videoSelect = byXPath("//div[text()='Video Bitrate / VMAF']") ||
       byXPath("//div[text()='Video Bitrate']");
     const audioSelect = byXPath("//div[text()='Audio Bitrate']");
@@ -708,22 +734,44 @@ function createQualityPanelModule() {
 
     let chosen = 0;
     for (const label of [videoSelect, audioSelect]) {
-      const options = label.parentElement.querySelectorAll('select > option');
-      if (options.length === 0) return false;
-
-      for (let index = 0; index < options.length; index += 1) {
-        options[index].removeAttribute('selected');
-      }
+      const select = label.parentElement.querySelector('select');
+      const options = select ? select.options : null;
+      if (!options || options.length === 0) return false;
 
       // The video select takes the level the user picked; the audio select
       // keeps its previous behaviour and takes the highest.
       let index = options.length - 1;
-      if (label === videoSelect && targetBitrate !== null) {
-        const wanted = panel.findOptionIndex(options, targetBitrate);
-        if (wanted >= 0) index = wanted;
+      if (label === videoSelect && Number.isFinite(targetIndex) && targetIndex >= 0) {
+        index = Math.min(Math.floor(targetIndex), options.length - 1);
       }
 
-      options[index].setAttribute('selected', 'selected');
+      // Setting the `selected` attribute does not move a select the page has
+      // already built: the attribute is the default, not the live state. The
+      // player reads the select's own state, so set that, then tell it.
+      for (let i = 0; i < options.length; i += 1) {
+        options[i].removeAttribute('selected');
+        if (i === index) options[i].setAttribute('selected', 'selected');
+      }
+
+      try {
+        select.selectedIndex = index;
+        select.value = options[index].value;
+      } catch {
+        // A select that refuses the assignment still gets the events below.
+      }
+
+      try {
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch {
+        // Older engines only listen for the legacy event.
+        try {
+          select.dispatchEvent(new Event('change', { bubbles: false }));
+        } catch {
+          // Nothing more to try.
+        }
+      }
+
       chosen += 1;
     }
 
@@ -840,30 +888,30 @@ function createQualityPanelModule() {
 
         if (options.length === 0) {
           closeMenu();
-          finish({ levels: [], selectedBitrate: null, reason: 'the menu opened but listed no levels' });
+          finish({ levels: [], selectedIndex: -1, reason: 'the menu opened but listed no levels' });
           return;
         }
 
         let levels = [];
-        let selectedBitrate = null;
+        let selectedIndex = -1;
         try {
           levels = panel.levelsFromMenuOptions(options);
-          const selected = options.findIndex((option) => option.selected);
-          if (selected >= 0) {
-            const value = Number(options[selected].value);
-            if (Number.isFinite(value) && value > 0) selectedBitrate = value;
+          selectedIndex = options.selectedIndex;
+          if (!Number.isInteger(selectedIndex) || selectedIndex < 0) {
+            selectedIndex = Array.prototype.findIndex.call(options, (option) => option.selected);
           }
         } catch {
           levels = [];
+          selectedIndex = -1;
         }
 
         closeMenu();
-        finish({ levels, selectedBitrate });
+        finish({ levels, selectedIndex });
         return;
       }
 
       if (attempts > 24) {
-        finish({ levels: [], selectedBitrate: null, reason: 'the bitrate menu did not open' });
+        finish({ levels: [], selectedIndex: -1, reason: 'the bitrate menu did not open' });
         return;
       }
 
@@ -901,7 +949,18 @@ function createQualityPanelModule() {
     readMenu((menu) => {
       if (menu && menu.levels.length > 0) {
         state.levels = menu.levels;
-        state.bitrate = menu.selectedBitrate;
+
+        // The menu states the bitrate in kbps and the VMAF next to it, and it
+        // is the player's own reading of the stream it is on. `bitrate` stays
+        // in bits per second, which is what the panel formats.
+        const current = menu.selectedIndex >= 0 ? menu.levels[menu.selectedIndex] : null;
+        if (current) {
+          state.kbps = current.kbps ?? null;
+          state.vmaf = current.vmaf ?? null;
+          state.bitrate =
+            Number.isFinite(current.kbps) && current.kbps > 0 ? current.kbps * 1000 : null;
+          state.pinned = current.kbps ?? state.pinned;
+        }
       } else {
         state.notes.push(`levels: ${menu?.reason || 'cannot read them from the player'}`);
       }
@@ -913,14 +972,14 @@ function createQualityPanelModule() {
     });
   }
 
-  function applyLevel(bitrate, height, reply) {
+  function applyLevel(targetIndex, height, reply) {
     const style = hideMenuStyle();
     let attempts = 0;
 
     function attempt() {
       attempts += 1;
 
-      if (forceMaxBitrate(() => {}, bitrate)) {
+      if (forceMaxBitrate(() => {}, targetIndex)) {
         if (style.parentNode) style.parentNode.removeChild(style);
         pinnedHeight = height;
         reply(true);
@@ -951,10 +1010,12 @@ function createQualityPanelModule() {
     }
 
     if (data.type === 'streamcue-quality-pin') {
-      const bitrate = Number(data.bitrate);
-      if (!Number.isFinite(bitrate) || bitrate <= 0) return;
+      // The index is the menu's own position for that level, which is what the
+      // select is addressed by. A level without one cannot be applied.
+      const index = Number(data.index);
+      if (!Number.isInteger(index) || index < 0) return;
 
-      applyLevel(bitrate, bitrate, (ok) => {
+      applyLevel(index, Number(data.kbps) || null, (ok) => {
         postToParent({ type: 'streamcue-quality-pinned', ok, height: pinnedHeight });
       });
       return;

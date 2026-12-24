@@ -577,20 +577,39 @@ function createQualityPanelModule() {
   // The levels are the options in Netflix's own bitrate menu: the player builds
   // that list from the streams it has for this title, so it is the title's real
   // ladder rather than a guess. The working extension drives the same select.
+  // Netflix's own bitrate menu labels each option "<kbps> / <VMAF>", for
+  // example "346 / 74". That is the player's reading of the stream, so it is
+  // read as it is written rather than converted from the option's value, which
+  // is a different number and was showing as 0 kbps.
+  function parseMenuText(text) {
+    const raw = String(text ?? '').trim();
+    const pair = raw.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (pair) return { kbps: Number(pair[1]), vmaf: Number(pair[2]) };
+    if (/^\d+$/.test(raw)) return { kbps: Number(raw), vmaf: null };
+    return { kbps: null, vmaf: null };
+  }
+
   function levelsFromMenuOptions(options) {
     if (!options || typeof options.length !== 'number') return [];
 
     const levels = [];
     for (let index = 0; index < options.length; index += 1) {
       const option = options[index];
-      const bitrate = Number(option?.value ?? option?.getAttribute?.('value'));
-      if (!Number.isFinite(bitrate) || bitrate <= 0) continue;
+      const text = String(option?.textContent ?? option?.label ?? '').trim();
+      const parsed = parseMenuText(text);
 
-      const raw = String(option?.textContent ?? option?.label ?? '').trim();
-      // Netflix labels these options with the bitrate in kbps.
-      const label = /^\d+$/.test(raw) ? formatBitrate(Number(raw) * 1000) || raw : raw;
+      // Fall back to the option's own value when the label carries no number.
+      const value = Number(option?.value ?? option?.getAttribute?.('value'));
+      const kbps = parsed.kbps ?? (Number.isFinite(value) && value > 0 ? value : null);
+      if (!kbps || kbps <= 0) continue;
 
-      levels.push({ bitrate, label: label || formatBitrate(bitrate) || `${bitrate}` });
+      levels.push({
+        index,
+        kbps,
+        vmaf: parsed.vmaf,
+        bitrate: kbps * 1000,
+        label: text || `${kbps}`,
+      });
     }
 
     return levels;
@@ -705,7 +724,11 @@ function createQualityPanelModule() {
 
       const resolution = formatResolution(state?.resolution?.width, state?.resolution?.height);
       const bitrate = formatBitrate(state?.bitrate);
-      nowLine.textContent = `${resolution || 'resolution unknown'} · ${bitrate || 'bitrate unknown'}`;
+      const vmaf = Number(state?.vmaf);
+      const vmafPart = bitrate && Number.isFinite(vmaf) && vmaf > 0 ? ` · VMAF ${vmaf}` : '';
+      nowLine.textContent = `${resolution || 'resolution unknown'} · ${
+        bitrate || 'bitrate unknown'
+      }${vmafPart}`;
 
       noteLine.textContent = Array.isArray(state?.notes) ? state.notes.join(' · ') : '';
       noteLine.hidden = noteLine.textContent === '';
@@ -726,7 +749,9 @@ function createQualityPanelModule() {
         button.type = 'button';
         button.textContent = level.label || (level.height ? `${level.height}p` : 'level');
         button.title = formatBitrate(level.bitrate) || '';
-        const isPinned = pinned !== null && (pinned === level.bitrate || pinned === level.height);
+        const isPinned =
+          pinned !== null &&
+          (pinned === level.kbps || pinned === level.bitrate || pinned === level.height);
         button.setAttribute('aria-pressed', String(isPinned));
         button.addEventListener('click', () => onPin(level));
         buttonRow.append(button);
@@ -778,6 +803,7 @@ function createQualityPanelModule() {
     formatBitrate,
     formatResolution,
     normalizeLevels,
+    parseMenuText,
     levelsFromMenuOptions,
     readState,
     findOptionIndex,
@@ -5019,7 +5045,9 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
         onPin: (level) => {
           postToPlayerFrames({
             type: 'streamcue-quality-pin',
-            bitrate: level.bitrate,
+            // The menu addresses a level by its position, not by its bitrate.
+            index: level.index,
+            kbps: level.kbps,
             height: level.height,
           });
           setTimeout(refresh, 900);

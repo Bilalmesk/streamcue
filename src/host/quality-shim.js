@@ -151,7 +151,7 @@
   // menu with its own shortcut, pick the last entry in both selects (the
   // highest bitrate), and press Override. This is what pins the stream to the
   // top rung instead of letting ABR settle lower.
-  function forceMaxBitrate(onDone, targetBitrate = null) {
+  function forceMaxBitrate(onDone, targetIndex = null) {
     const videoSelect = byXPath("//div[text()='Video Bitrate / VMAF']") ||
       byXPath("//div[text()='Video Bitrate']");
     const audioSelect = byXPath("//div[text()='Audio Bitrate']");
@@ -171,22 +171,44 @@
 
     let chosen = 0;
     for (const label of [videoSelect, audioSelect]) {
-      const options = label.parentElement.querySelectorAll('select > option');
-      if (options.length === 0) return false;
-
-      for (let index = 0; index < options.length; index += 1) {
-        options[index].removeAttribute('selected');
-      }
+      const select = label.parentElement.querySelector('select');
+      const options = select ? select.options : null;
+      if (!options || options.length === 0) return false;
 
       // The video select takes the level the user picked; the audio select
       // keeps its previous behaviour and takes the highest.
       let index = options.length - 1;
-      if (label === videoSelect && targetBitrate !== null) {
-        const wanted = panel.findOptionIndex(options, targetBitrate);
-        if (wanted >= 0) index = wanted;
+      if (label === videoSelect && Number.isFinite(targetIndex) && targetIndex >= 0) {
+        index = Math.min(Math.floor(targetIndex), options.length - 1);
       }
 
-      options[index].setAttribute('selected', 'selected');
+      // Setting the `selected` attribute does not move a select the page has
+      // already built: the attribute is the default, not the live state. The
+      // player reads the select's own state, so set that, then tell it.
+      for (let i = 0; i < options.length; i += 1) {
+        options[i].removeAttribute('selected');
+        if (i === index) options[i].setAttribute('selected', 'selected');
+      }
+
+      try {
+        select.selectedIndex = index;
+        select.value = options[index].value;
+      } catch {
+        // A select that refuses the assignment still gets the events below.
+      }
+
+      try {
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch {
+        // Older engines only listen for the legacy event.
+        try {
+          select.dispatchEvent(new Event('change', { bubbles: false }));
+        } catch {
+          // Nothing more to try.
+        }
+      }
+
       chosen += 1;
     }
 
@@ -303,30 +325,30 @@
 
         if (options.length === 0) {
           closeMenu();
-          finish({ levels: [], selectedBitrate: null, reason: 'the menu opened but listed no levels' });
+          finish({ levels: [], selectedIndex: -1, reason: 'the menu opened but listed no levels' });
           return;
         }
 
         let levels = [];
-        let selectedBitrate = null;
+        let selectedIndex = -1;
         try {
           levels = panel.levelsFromMenuOptions(options);
-          const selected = options.findIndex((option) => option.selected);
-          if (selected >= 0) {
-            const value = Number(options[selected].value);
-            if (Number.isFinite(value) && value > 0) selectedBitrate = value;
+          selectedIndex = options.selectedIndex;
+          if (!Number.isInteger(selectedIndex) || selectedIndex < 0) {
+            selectedIndex = Array.prototype.findIndex.call(options, (option) => option.selected);
           }
         } catch {
           levels = [];
+          selectedIndex = -1;
         }
 
         closeMenu();
-        finish({ levels, selectedBitrate });
+        finish({ levels, selectedIndex });
         return;
       }
 
       if (attempts > 24) {
-        finish({ levels: [], selectedBitrate: null, reason: 'the bitrate menu did not open' });
+        finish({ levels: [], selectedIndex: -1, reason: 'the bitrate menu did not open' });
         return;
       }
 
@@ -364,7 +386,18 @@
     readMenu((menu) => {
       if (menu && menu.levels.length > 0) {
         state.levels = menu.levels;
-        state.bitrate = menu.selectedBitrate;
+
+        // The menu states the bitrate in kbps and the VMAF next to it, and it
+        // is the player's own reading of the stream it is on. `bitrate` stays
+        // in bits per second, which is what the panel formats.
+        const current = menu.selectedIndex >= 0 ? menu.levels[menu.selectedIndex] : null;
+        if (current) {
+          state.kbps = current.kbps ?? null;
+          state.vmaf = current.vmaf ?? null;
+          state.bitrate =
+            Number.isFinite(current.kbps) && current.kbps > 0 ? current.kbps * 1000 : null;
+          state.pinned = current.kbps ?? state.pinned;
+        }
       } else {
         state.notes.push(`levels: ${menu?.reason || 'cannot read them from the player'}`);
       }
@@ -376,14 +409,14 @@
     });
   }
 
-  function applyLevel(bitrate, height, reply) {
+  function applyLevel(targetIndex, height, reply) {
     const style = hideMenuStyle();
     let attempts = 0;
 
     function attempt() {
       attempts += 1;
 
-      if (forceMaxBitrate(() => {}, bitrate)) {
+      if (forceMaxBitrate(() => {}, targetIndex)) {
         if (style.parentNode) style.parentNode.removeChild(style);
         pinnedHeight = height;
         reply(true);
@@ -414,10 +447,12 @@
     }
 
     if (data.type === 'streamcue-quality-pin') {
-      const bitrate = Number(data.bitrate);
-      if (!Number.isFinite(bitrate) || bitrate <= 0) return;
+      // The index is the menu's own position for that level, which is what the
+      // select is addressed by. A level without one cannot be applied.
+      const index = Number(data.index);
+      if (!Number.isInteger(index) || index < 0) return;
 
-      applyLevel(bitrate, bitrate, (ok) => {
+      applyLevel(index, Number(data.kbps) || null, (ok) => {
         postToParent({ type: 'streamcue-quality-pinned', ok, height: pinnedHeight });
       });
       return;
