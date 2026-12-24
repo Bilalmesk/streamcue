@@ -296,6 +296,14 @@ function createQualityModule() {
     (document.head || document.documentElement).appendChild(script);
   }
 
+  function postToParent(payload) {
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage(payload, '*');
+    } catch {
+      // Cross-origin parents are fine to skip.
+    }
+  }
+
   function report(outcome, details = {}) {
     const payload = { type: 'streamcue-quality', outcome, ...details };
 
@@ -305,13 +313,7 @@ function createQualityModule() {
       // The dataset is a convenience; the message below is the real channel.
     }
 
-    try {
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage(payload, '*');
-      }
-    } catch {
-      // Cross-origin parents are fine to skip.
-    }
+    postToParent(payload);
 
     if (outcome === 'applied') {
       console.info(`${TAG} 1080p profiles requested (${details.applied}/${details.total} patches, player ${details.playerVersion || 'unknown'})`);
@@ -393,9 +395,17 @@ function createQualityModule() {
       style = null;
     }
 
+    let gaveUp = false;
+
     function run(video, attempt = 0) {
       if (attempt > 40) {
         finish();
+        if (!gaveUp) {
+          gaveUp = true;
+          // The user asked for this pin; say it never happened rather than
+          // leaving the same silence that "switched off" produces.
+          postToParent({ type: 'streamcue-quality', outcome: 'lever-failed', lever: 'bitrate' });
+        }
         return;
       }
 
@@ -490,6 +500,9 @@ function createQualityModule() {
     if (options.holdQuality) {
       const guarded = quality.installFrameQualityGuard(window);
       console.info(`${TAG} dropped-frame reporting ${guarded ? 'pinned to zero' : 'unavailable'}`);
+      if (!guarded) {
+        postToParent({ type: 'streamcue-quality', outcome: 'lever-failed', lever: 'hold' });
+      }
     }
 
     if (options.forceMaxBitrate) startBitrateAutomation();

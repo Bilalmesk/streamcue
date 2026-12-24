@@ -48,7 +48,15 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
 
       if (data.outcome === 'failed') announce('Quality patch failed, stock player');
       else if (data.outcome === 'partial') announce('Quality patch partly applied');
-      else if (data.outcome === 'applied') probeResolution();
+      else if (data.outcome === 'lever-failed') {
+        // Switched on but not working here. "Off" stays silent, so the two
+        // states never look the same.
+        announce(
+          data.lever === 'bitrate'
+            ? 'Bitrate pin never appeared'
+            : 'Held resolution not available here',
+        );
+      } else if (data.outcome === 'applied') probeResolution();
     });
   })();
 
