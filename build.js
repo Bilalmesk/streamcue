@@ -5,7 +5,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const root = __dirname;
-const VERSION = '3.3.0';
+const VERSION = '3.4.0';
 
 const CORE_MODULES = [
   'src/core/rate.js',
