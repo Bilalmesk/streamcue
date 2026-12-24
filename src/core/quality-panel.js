@@ -217,10 +217,15 @@ function createQualityPanelModule() {
       return root;
     }
 
-    function render(state, { playerVersion = null } = {}) {
+    function render(state, { playerVersion = null, extensionVersion = null } = {}) {
       ensure();
 
-      root.querySelector('.sc-q-version').textContent = playerVersion || '';
+      // Both versions, because "nothing changed" is usually a stale copy of
+      // the extension rather than a fix that did not work.
+      const parts = [];
+      if (extensionVersion) parts.push(`v${extensionVersion}`);
+      if (playerVersion) parts.push(playerVersion);
+      root.querySelector('.sc-q-version').textContent = parts.join(' · ');
 
       const resolution = formatResolution(state?.resolution?.width, state?.resolution?.height);
       const bitrate = formatBitrate(state?.bitrate);

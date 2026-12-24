@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Netflix Speed Keys
 // @namespace    https://github.com/local/netflix-speed-keys
-// @version      3.5.1
+// @version      3.5.2
 // @updateURL    https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @downloadURL  https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @description  StreamCue — speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube.
@@ -709,10 +709,15 @@ function createQualityPanelModule() {
       return root;
     }
 
-    function render(state, { playerVersion = null } = {}) {
+    function render(state, { playerVersion = null, extensionVersion = null } = {}) {
       ensure();
 
-      root.querySelector('.sc-q-version').textContent = playerVersion || '';
+      // Both versions, because "nothing changed" is usually a stale copy of
+      // the extension rather than a fix that did not work.
+      const parts = [];
+      if (extensionVersion) parts.push(`v${extensionVersion}`);
+      if (playerVersion) parts.push(playerVersion);
+      root.querySelector('.sc-q-version').textContent = parts.join(' · ');
 
       const resolution = formatResolution(state?.resolution?.width, state?.resolution?.height);
       const bitrate = formatBitrate(state?.bitrate);

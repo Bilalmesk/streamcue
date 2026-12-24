@@ -26,6 +26,9 @@
   const panel = createQualityPanelModule();
   let pinnedHeight = null;
   let playerVersion = null;
+  // What this shim managed to do, so the panel can say why it has no numbers
+  // instead of looking like it is still thinking.
+  let shimState = 'starting';
 
   function readOptions() {
     const fallback = { enabled: true, forceMaxBitrate: true, surround: true, holdQuality: false };
@@ -275,14 +278,31 @@
         byXPath("//div[text()='Video Bitrate / VMAF']") || byXPath("//div[text()='Video Bitrate']");
 
       if (videoLabel) {
-        let levels = [];
-        let selectedBitrate = null;
-
+        let options = [];
         try {
           const select = videoLabel.parentElement.querySelector('select');
-          const options = select ? Array.from(select.options) : [];
-          levels = panel.levelsFromMenuOptions(options);
+          options = select ? Array.from(select.options) : [];
+        } catch {
+          options = [];
+        }
 
+        // The menu is built and then filled; reading it the instant the label
+        // appears can catch it empty. Wait for the options, bounded.
+        if (options.length === 0 && attempts < 24) {
+          setTimeout(poll, 150);
+          return;
+        }
+
+        if (options.length === 0) {
+          closeMenu();
+          finish({ levels: [], selectedBitrate: null, reason: 'the menu opened but listed no levels' });
+          return;
+        }
+
+        let levels = [];
+        let selectedBitrate = null;
+        try {
+          levels = panel.levelsFromMenuOptions(options);
           const selected = options.findIndex((option) => option.selected);
           if (selected >= 0) {
             const value = Number(options[selected].value);
@@ -298,7 +318,7 @@
       }
 
       if (attempts > 24) {
-        finish(null);
+        finish({ levels: [], selectedBitrate: null, reason: 'the bitrate menu did not open' });
         return;
       }
 
@@ -329,12 +349,16 @@
       notes: [],
     };
 
+    if (shimState !== 'applied') {
+      state.notes.push(`the quality patch is not running (${shimState})`);
+    }
+
     readMenu((menu) => {
       if (menu && menu.levels.length > 0) {
         state.levels = menu.levels;
         state.bitrate = menu.selectedBitrate;
       } else {
-        state.notes.push('levels: cannot read them from the player');
+        state.notes.push(`levels: ${menu?.reason || 'cannot read them from the player'}`);
       }
 
       if (state.bitrate === null) state.notes.push('bitrate: cannot read it from the player');
@@ -399,15 +423,21 @@
   }
 
   function main() {
+    // Registered before any early return: the panel must always get an answer,
+    // including when the patch decided not to run.
+    window.addEventListener('message', onPanelMessage);
+
     const options = readOptions();
 
     if (!options.enabled) {
+      shimState = 'switched off';
       report('stock', { reason: 'disabled' });
       return;
     }
 
     const originalUrl = findOriginalUrl();
     if (!originalUrl) {
+      shimState = 'no player script found';
       report('failed', { reason: 'no playercore url' });
       return;
     }
@@ -418,6 +448,7 @@
     try {
       originalSource = fetchOriginal(originalUrl);
     } catch (error) {
+      shimState = 'the player could not be downloaded';
       report('failed', { reason: `fetch failed: ${error.message}`, playerVersion });
       injectOriginal(originalUrl);
       return;
@@ -429,6 +460,7 @@
         forceMaxBitrate: options.forceMaxBitrate,
       });
     } catch (error) {
+      shimState = 'the patch threw';
       report('failed', { reason: `patch threw: ${error.message}`, playerVersion });
       injectOriginal(originalUrl);
       return;
@@ -445,6 +477,7 @@
     if (!result.ok) {
       // Required anchors moved: run the untouched player rather than a
       // half-patched one. Netflix keeps working; we just do not claim 1080p.
+      shimState = 'an anchor did not match';
       injectOriginal(originalUrl);
       return;
     }
@@ -453,9 +486,12 @@
     // long after this script runs.
     window.__streamcueProfiles = () => quality.buildProfiles({ surround: options.surround });
 
+    shimState = 'applied';
+
     try {
       (0, eval)(result.source);
     } catch (error) {
+      shimState = 'the patched player failed to run';
       console.error(`${TAG} patched playercore failed to run:`, error);
       return;
     }
@@ -470,7 +506,6 @@
 
     if (options.forceMaxBitrate) startBitrateAutomation();
 
-    window.addEventListener('message', onPanelMessage);
   }
 
   try {

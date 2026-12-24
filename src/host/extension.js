@@ -83,6 +83,13 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
     let panel = null;
     let pendingId = 0;
     let lastPlayerVersion = null;
+    let extensionVersion = null;
+
+    try {
+      extensionVersion = chrome.runtime.getManifest().version;
+    } catch {
+      extensionVersion = null;
+    }
 
     function postToPlayerFrames(message) {
       let sent = 0;
@@ -141,7 +148,15 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
     }
 
     function fullscreenParent() {
-      return document.fullscreenElement || document.body;
+      const element = document.fullscreenElement;
+      if (!element) return document.body;
+
+      // A frame cannot render children; mount beside it instead.
+      if (String(element.tagName || '').toUpperCase() === 'IFRAME') {
+        return element.parentElement || document.body;
+      }
+
+      return element;
     }
 
     function toggle() {
@@ -156,7 +171,7 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       // Open at once with what is known locally, then fill in from the player.
       card.show(
         { resolution: null, bitrate: null, levels: [], pinned: null, notes: ['reading the player…'] },
-        { playerVersion: lastPlayerVersion },
+        { playerVersion: lastPlayerVersion, extensionVersion },
       );
       refresh();
     }
@@ -190,7 +205,7 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       if (data.id !== pendingId) return;
 
       lastPlayerVersion = data.playerVersion || lastPlayerVersion;
-      panel?.render(data.state, { playerVersion: lastPlayerVersion });
+      panel?.render(data.state, { playerVersion: lastPlayerVersion, extensionVersion });
       panel?.mount(fullscreenParent());
     });
 
