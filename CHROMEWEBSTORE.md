@@ -39,6 +39,7 @@ Change the playback speed of HTML5 video players on supported streaming sites an
 
 | Permission | Why it is needed |
 | --- | --- |
+| `declarativeNetRequest` | Sends Netflix's player script request to the extension's own shim, so the quality patch can run. One static rule, matched to `cadmium-playercore` script requests on Netflix's CDN only; the rule is switched off when the quality setting is off. |
 | `storage` | Saves the user's step size, dock visibility, start-collapsed preference, per-site switches, binge/player switches, household preference, and dock position. In the extension these preferences sync with `chrome.storage.sync`. |
 
 The popup talks only to the content scripts declared for the four supported sites; it requests no additional tab or host permission.
@@ -110,8 +111,8 @@ No login is required for the YouTube test. Netflix, Crunchyroll, and Prime Video
 - [x] Manifest V3
 - [x] Icons exist at 16/48/128
 - [x] No remote code or `eval`
-- [x] Permissions limited to `storage`
-- [x] Host access limited to the four sites plus Crunchyroll's player frame
+- [x] Permissions limited to `storage` and `declarativeNetRequest` (one redirect rule, Netflix CDN scripts only)
+- [x] Host access limited to the four sites plus Crunchyroll's player frame and Netflix's player CDN (`assets.nflxext.com`, `*.nflxso.net`)
 - [x] Privacy policy drafted
 - [x] Store listing copy drafted
 - [ ] Privacy policy published at a public URL

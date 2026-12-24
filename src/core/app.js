@@ -564,6 +564,7 @@ function createAppModule() {
       scan,
       handleKeyDown,
       manualSkip,
+      notify: (message) => dock?.notify?.(message),
       seekBy,
       autoSkip,
       skipVisible,

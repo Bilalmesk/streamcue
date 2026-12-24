@@ -50,6 +50,21 @@ Netflix sometimes blocks playback with a "streaming from another household" inte
 
 > **Unofficial workaround.** It changes how Netflix's web player behaves and may conflict with Netflix's terms of service. Use at your own risk; enable it from the dock (household switch), the popup, or the extension options. The setting also works on ordinary Netflix pages without a video.
 
+### Netflix quality (extension only)
+
+Netflix decides what quality to offer per browser, and the limit is not the DRM: Chrome, Edge, Brave and Firefox all decrypt 1080p with Widevine L3. The gate is the `profiles` list the player sends with every manifest request. Netflix answers with streams from that list only, and the player builds the list from what the browser claims to support.
+
+StreamCue replaces that list as the player loads. The extension redirects Netflix's `cadmium-playercore` request to a small shim (`quality-shim.js`), which fetches the untouched player, swaps the computed `profiles` value for one that carries the 1080p H.264 profiles and 5.1 audio, and runs the result. No Netflix code is bundled, and nothing else about the player changes: DRM negotiation, licensing and adaptive bitrate all run as shipped.
+
+- **Fails open.** If Netflix changes the player and an anchor stops matching, the shim runs the original player instead. Playback is never the thing that breaks.
+- **Says what happened.** A patch that did not apply, or a title that stayed below 720p after one that did, shows up in the dock. Silence means it worked.
+- **Costs bandwidth, not frames.** The wider stream list only changes what the player may ask for; adaptive bitrate still decides. **Pin the highest bitrate** (on by default) is the part that uses more bandwidth — turn it off on a slow line.
+- **Extension only.** A userscript cannot redirect a request, so the userscript build leaves this out.
+
+`node tools/check-playercore.js` downloads the player Netflix is serving right now and reports whether every patch still applies. Run it after a Netflix player update; it exits non-zero when an anchor moves.
+
+> **Unofficial workaround.** Like the household check, this changes how Netflix's web player behaves and may conflict with Netflix's terms of service. Use at your own risk.
+
 ## Supported sites
 
 | Site | Where it works |
@@ -122,6 +137,9 @@ src/extension/ popup and options page assets
 - `netflix-speed.user.js` — the userscript.
 - `netflix-speed-extension/content.js` — the MV3 content script.
 - `netflix-speed-extension/household-main.js` — the MAIN-world household patch.
+- `netflix-speed-extension/quality-shim.js` — the Netflix quality shim, loaded in place of the playercore.
+- `netflix-speed-extension/quality-rules.json` — the redirect rule that puts the shim there.
+- `netflix-speed-extension/quality-rules.js` — the worker that turns that rule off with the setting.
 - `netflix-speed-extension/rate-core.js` and `settings-core.js` — shared logic for the popup/options.
 - `tests/harness/app.js` — the Playwright harness.
 
@@ -163,6 +181,7 @@ Generated files are committed so the userscript and unpacked extension work with
 - **3.2.0** — Added ten-second jumps and speed-adjusted time remaining in the dock and popup. Fixed speed stepping in the Crunchyroll frame and stale speed displays.
 - **3.1.0** — Updated the in-player dock and toolbar popup with a matching speed panel. The extension popup now includes a fine speed slider.
 - **3.0.2** — Redesigned the popup with service colors, larger speed controls, and labeled switches. Tampermonkey checks GitHub for updates.
+- **3.3.0** — Netflix quality: the player's stream list is patched on load so 1080p is actually requested, with an optional max-bitrate pin. Fails open to the stock player, reports failures in the dock, and `tools/check-playercore.js` checks the patches against the live player.
 - **3.0.1** — Renamed to StreamCue. The Netflix popup opens directly to the household setting outside watch pages and shows playback controls on watch pages.
 - **3.0.0** — Renamed BingeKit. Multilingual skip matching, broader skip-control discovery, Crunchyroll cross-origin Vilos player bridge, Netflix household switch on ordinary pages and in the popup, redesigned popup with binge controls, YouTube wheel volume, Netflix double-click fullscreen, early household-flag mirror.
 - **2.1.0** — Binge kit: auto-skip intro/recap/credits, next episode, and "still watching" dismissal; `S` manual skip; `J`/`L` ±10s seek (not on YouTube); mouse-wheel volume; double-click fullscreen; dock settings groups; opt-in Netflix household-check bypass.

@@ -27,8 +27,9 @@ function createSettingsModule() {
       doubleClickFullscreen: true,
     }),
     householdBypass: false,
+    quality: Object.freeze({ enabled: true, forceMaxBitrate: true }),
     position: Object.freeze({ x: null, y: null }),
-    version: 4,
+    version: 5,
   });
 
   function normalizePosition(raw) {
@@ -64,6 +65,7 @@ function createSettingsModule() {
 
   const normalizeBinge = (raw) => normalizeGroup(raw, DEFAULT_SETTINGS.binge);
   const normalizeInteractions = (raw) => normalizeGroup(raw, DEFAULT_SETTINGS.interactions);
+  const normalizeQuality = (raw) => normalizeGroup(raw, DEFAULT_SETTINGS.quality);
 
   function normalizeSettings(raw) {
     const source = raw && typeof raw === 'object' ? raw : {};
@@ -83,8 +85,9 @@ function createSettingsModule() {
         typeof source.householdBypass === 'boolean'
           ? source.householdBypass
           : DEFAULT_SETTINGS.householdBypass,
+      quality: normalizeQuality(source.quality),
       position: normalizePosition(source.position),
-      version: 4,
+      version: 5,
     };
   }
 
@@ -113,6 +116,10 @@ function createSettingsModule() {
         typeof changes.householdBypass === 'boolean'
           ? changes.householdBypass
           : base.householdBypass,
+      quality: {
+        ...base.quality,
+        ...(changes.quality && typeof changes.quality === 'object' ? changes.quality : {}),
+      },
       position: Object.hasOwn(changes, 'position')
         ? { ...base.position, ...(changes.position || {}) }
         : base.position,

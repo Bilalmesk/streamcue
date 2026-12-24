@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "StreamCue",
-  "version": "3.2.6",
+  "version": "3.3.0",
   "minimum_chrome_version": "111",
   "description": "Speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube. Subtitles stay in sync.",
   "icons": {
@@ -17,7 +17,26 @@
     "page": "options.html",
     "open_in_tab": true
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "declarativeNetRequest"],
+  "host_permissions": ["*://assets.nflxext.com/*", "*://*.nflxso.net/*"],
+  "background": {
+    "service_worker": "quality-rules.js"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "streamcue_quality",
+        "enabled": true,
+        "path": "quality-rules.json"
+      }
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["quality-shim.js"],
+      "matches": ["*://assets.nflxext.com/*", "*://*.nflxso.net/*"]
+    }
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -40,6 +59,15 @@
       "js": ["household-main.js"],
       "run_at": "document_start",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://assets.nflxext.com/player/html/ffe/*",
+        "*://*.a.nflxso.net/sec/player/html/ffe/*"
+      ],
+      "js": ["quality-settings.js"],
+      "run_at": "document_start",
+      "all_frames": true
     }
   ]
 }

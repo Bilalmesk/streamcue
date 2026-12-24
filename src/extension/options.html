@@ -143,6 +143,36 @@
         </label>
       </section>
 
+      <section class="card" aria-labelledby="quality-title">
+        <h2 id="quality-title">Netflix quality</h2>
+        <p class="field-hint">
+          Asks Netflix for the 1080p streams it withholds from desktop browsers. The DRM is not the
+          limit: Chrome, Edge, Brave and Firefox all decrypt 1080p. The player just does not ask.
+        </p>
+
+        <label class="check">
+          <input id="quality-enabled" type="checkbox" />
+          <span>
+            <strong>Request the best quality Netflix allows</strong>
+            <small>
+              Patches the player's stream list as it loads. If Netflix changes the player, StreamCue
+              runs the stock player instead and says so in the dock. Extension only.
+            </small>
+          </span>
+        </label>
+
+        <label class="check">
+          <input id="quality-max-bitrate" type="checkbox" />
+          <span>
+            <strong>Pin the highest bitrate</strong>
+            <small>
+              Keeps quality from settling lower on its own. Uses more bandwidth — turn it off on a
+              slow connection.
+            </small>
+          </span>
+        </label>
+      </section>
+
       <section class="card" aria-labelledby="household-title">
         <h2 id="household-title">Netflix household check</h2>
         <label class="check">

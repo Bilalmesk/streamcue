@@ -20,6 +20,8 @@
     wheelVolume: document.getElementById('wheel-volume'),
     dblclickFullscreen: document.getElementById('dblclick-fullscreen'),
     householdBypass: document.getElementById('household-bypass'),
+    qualityEnabled: document.getElementById('quality-enabled'),
+    qualityMaxBitrate: document.getElementById('quality-max-bitrate'),
   };
 
   const siteInputs = Object.fromEntries(
@@ -61,6 +63,8 @@
     elements.wheelVolume.checked = settings.interactions?.wheelVolume === true;
     elements.dblclickFullscreen.checked = settings.interactions?.doubleClickFullscreen === true;
     elements.householdBypass.checked = settings.householdBypass === true;
+    elements.qualityEnabled.checked = settings.quality?.enabled !== false;
+    elements.qualityMaxBitrate.checked = settings.quality?.forceMaxBitrate !== false;
 
     for (const siteId of SITE_IDS) {
       siteInputs[siteId].checked = settings.perSite[siteId] !== false;
@@ -114,6 +118,14 @@
 
   elements.householdBypass.addEventListener('change', () => {
     save({ householdBypass: elements.householdBypass.checked });
+  });
+
+  elements.qualityEnabled.addEventListener('change', () => {
+    save({ quality: { enabled: elements.qualityEnabled.checked } });
+  });
+
+  elements.qualityMaxBitrate.addEventListener('change', () => {
+    save({ quality: { forceMaxBitrate: elements.qualityMaxBitrate.checked } });
   });
 
   for (const siteId of SITE_IDS) {

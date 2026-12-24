@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "priority": 2,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "streamcue_orig=1",
+      "resourceTypes": ["xmlhttprequest"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/quality-shim.js" }
+    },
+    "condition": {
+      "regexFilter": "^https?://(assets\\.nflxext\\.com|[^/]*\\.a\\.nflxso\\.net)/.*cadmium-playercore[^/]*\\.js",
+      "resourceTypes": ["script"]
+    }
+  }
+]

@@ -12,6 +12,46 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
     win: speedKeysExtensionWindow,
   });
 
+  // Netflix quality: the shim runs inside the player frame and reports what it
+  // managed to do. Only bad news reaches the dock — a patch that did not apply,
+  // or a stream that stayed below HD after one that did. Success stays silent,
+  // because the picture is the proof.
+  (function watchQuality() {
+    const quality = createQualityModule();
+    let reported = false;
+    let probe = 0;
+
+    function announce(message) {
+      if (reported) return;
+      reported = true;
+      host?.app?.notify?.(message);
+    }
+
+    function probeResolution() {
+      clearInterval(probe);
+      probe = setInterval(() => {
+        const video = document.querySelector('video');
+        if (!video) return;
+        // Give the player time to settle on a rung before judging it.
+        if (video.currentTime < 20) return;
+
+        clearInterval(probe);
+        if (quality.isBelowHd(video.videoWidth)) {
+          announce(`Netflix capped this title at ${video.videoHeight}p`);
+        }
+      }, 2000);
+    }
+
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.type !== 'streamcue-quality') return;
+
+      if (data.outcome === 'failed') announce('Quality patch failed, stock player');
+      else if (data.outcome === 'partial') announce('Quality patch partly applied');
+      else if (data.outcome === 'applied') probeResolution();
+    });
+  })();
+
   // The player-frame branch has its own postMessage bridge; answering the
   // popup from an iframe would race the top frame's response.
   if (host && !host.frame) {

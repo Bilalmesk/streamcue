@@ -80,7 +80,7 @@ test('v2 payloads migrate to the current schema with new defaults', () => {
   const migrated = settings.normalizeSettings({
     step: 0.1, showDock: false, perSite: { netflix: false }, version: 2,
   });
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.deepEqual(migrated.binge, {
     skipIntro: true, skipRecap: true, skipCredits: false,
     nextEpisode: false, dismissStillWatching: true,
