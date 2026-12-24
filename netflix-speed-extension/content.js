@@ -4976,31 +4976,38 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       extensionVersion = null;
     }
 
-    function postToPlayerFrames(message) {
+    // Netflix nests the player, so one level of children is not enough.
+    function postToPlayerFrames(message, target = window, depth = 0) {
       let sent = 0;
 
-      // The shim may be running in this very document (when the player is not
-      // in a frame) or in a frame. Post to both and let the one that has a
-      // listener answer.
-      try {
-        window.postMessage(message, '*');
-        sent += 1;
-      } catch {
-        // Nothing to do.
+      if (depth === 0) {
+        // The shim may be running in this very document, when the player is
+        // not in a frame at all.
+        try {
+          window.postMessage(message, '*');
+          sent += 1;
+        } catch {
+          // Nothing to do.
+        }
       }
 
+      if (depth > 4) return sent;
+
       try {
-        for (let index = 0; index < window.frames.length; index += 1) {
+        for (let index = 0; index < target.frames.length; index += 1) {
+          const child = target.frames[index];
           try {
-            window.frames[index].postMessage(message, '*');
+            child.postMessage(message, '*');
             sent += 1;
+            sent += postToPlayerFrames(message, child, depth + 1);
           } catch {
             // A frame that will not take a message is not the player.
           }
         }
       } catch {
-        // No frames yet.
+        // No frames yet, or a frame we cannot enumerate.
       }
+
       return sent;
     }
 
@@ -5027,9 +5034,30 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       return panel;
     }
 
+    let answerTimer = 0;
+
     function refresh() {
       pendingId += 1;
-      postToPlayerFrames({ type: 'streamcue-quality-query', id: pendingId });
+      const id = pendingId;
+
+      postToPlayerFrames({ type: 'streamcue-quality-query', id });
+
+      // No answer and an unexpected answer are different diagnoses, and the
+      // card has to be able to say the first one.
+      clearTimeout(answerTimer);
+      answerTimer = setTimeout(() => {
+        if (id !== pendingId) return;
+        panel?.render(
+          {
+            resolution: null,
+            bitrate: null,
+            levels: [],
+            pinned: null,
+            notes: ['the shim did not answer on this page'],
+          },
+          { playerVersion: lastPlayerVersion, extensionVersion },
+        );
+      }, 1600);
     }
 
     function fullscreenParent() {
@@ -5089,6 +5117,7 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       if (!data || data.type !== 'streamcue-quality-state') return;
       if (data.id !== pendingId) return;
 
+      clearTimeout(answerTimer);
       lastPlayerVersion = data.playerVersion || lastPlayerVersion;
       panel?.render(data.state, { playerVersion: lastPlayerVersion, extensionVersion });
       panel?.mount(fullscreenParent());

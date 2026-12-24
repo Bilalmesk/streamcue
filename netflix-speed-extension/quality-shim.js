@@ -639,6 +639,14 @@ function createQualityPanelModule() {
     } catch {
       // Cross-origin parents are fine to skip.
     }
+
+    // Netflix can nest the player more than one frame deep, so one level up is
+    // not necessarily the page that has the panel.
+    try {
+      if (window.top && window.top !== window) window.top.postMessage(payload, '*');
+    } catch {
+      // A cross-origin top is fine to skip.
+    }
   }
 
   function report(outcome, details = {}) {
