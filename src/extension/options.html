@@ -162,6 +162,29 @@
         </label>
 
         <label class="check">
+          <input id="quality-surround" type="checkbox" />
+          <span>
+            <strong>Ask for 5.1 audio where the title has it</strong>
+            <small>
+              Stereo and 5.1 are both requested as HE-AAC, so switching tracks never changes codec.
+              A title that only has stereo simply plays stereo.
+            </small>
+          </span>
+        </label>
+
+        <label class="check">
+          <input id="quality-hold" type="checkbox" />
+          <span>
+            <strong>Hold the resolution when frames drop</strong>
+            <small>
+              Reports zero dropped frames so Netflix stops demoting 1080p to 720p when it thinks the
+              machine is struggling. Off by default: if your machine really cannot keep up, you get
+              the stutter instead of the drop.
+            </small>
+          </span>
+        </label>
+
+        <label class="check">
           <input id="quality-max-bitrate" type="checkbox" />
           <span>
             <strong>Pin the highest bitrate</strong>

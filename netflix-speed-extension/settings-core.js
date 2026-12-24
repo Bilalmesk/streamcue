@@ -27,7 +27,12 @@ function createSettingsModule() {
       doubleClickFullscreen: true,
     }),
     householdBypass: false,
-    quality: Object.freeze({ enabled: true, forceMaxBitrate: true }),
+    quality: Object.freeze({
+      enabled: true,
+      forceMaxBitrate: true,
+      surround: true,
+      holdQuality: false,
+    }),
     position: Object.freeze({ x: null, y: null }),
     version: 5,
   });

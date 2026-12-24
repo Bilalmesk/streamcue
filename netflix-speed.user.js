@@ -124,7 +124,12 @@ function createSettingsModule() {
       doubleClickFullscreen: true,
     }),
     householdBypass: false,
-    quality: Object.freeze({ enabled: true, forceMaxBitrate: true }),
+    quality: Object.freeze({
+      enabled: true,
+      forceMaxBitrate: true,
+      surround: true,
+      holdQuality: false,
+    }),
     position: Object.freeze({ x: null, y: null }),
     version: 5,
   });
@@ -299,7 +304,11 @@ function createQualityModule() {
     'playready-h264hpl40-dash',
   ]);
 
-  const AUDIO_PROFILES = Object.freeze(['heaac-2-dash', 'heaac-2hq-dash', 'heaac-5.1-dash']);
+  // HE-AAC for stereo and 5.1 alike. xHE-AAC is deliberately never requested:
+  // the player would then switch codec when you move between a stereo and a
+  // 5.1 track, which is what makes Netflix stop with an error mid-episode.
+  const STEREO_PROFILES = Object.freeze(['heaac-2-dash', 'heaac-2hq-dash']);
+  const SURROUND_PROFILES = Object.freeze(['heaac-5.1-dash']);
 
   const TEXT_PROFILES = Object.freeze([
     'dfxp-ls-sdh',
@@ -311,8 +320,9 @@ function createQualityModule() {
     'iso_23001_18-dash-live',
   ]);
 
-  function buildProfiles() {
-    return [...VIDEO_PROFILES, ...AUDIO_PROFILES, ...TEXT_PROFILES];
+  function buildProfiles({ surround = true } = {}) {
+    const audio = surround ? [...STEREO_PROFILES, ...SURROUND_PROFILES] : [...STEREO_PROFILES];
+    return [...VIDEO_PROFILES, ...audio, ...TEXT_PROFILES];
   }
 
   // Each patch names the shape it expects and what it does. `required` marks
@@ -408,6 +418,43 @@ function createQualityModule() {
     return 'applied';
   }
 
+  // Netflix lowers the resolution when the video element reports dropped
+  // frames, which is how a machine that is only just keeping up ends up on
+  // 720p. Reporting zero keeps the resolution it started with. The real count
+  // is kept on the element for anyone who wants to check.
+  function installFrameQualityGuard(win = globalThis) {
+    const proto = win?.HTMLVideoElement?.prototype;
+    if (!proto || typeof proto.getVideoPlaybackQuality !== 'function') return false;
+    if (proto.__streamcueFrameGuard === true) return true;
+
+    const original = proto.getVideoPlaybackQuality;
+
+    proto.getVideoPlaybackQuality = function guardedVideoPlaybackQuality() {
+      const report = original.call(this);
+      try {
+        win.__streamcueRealDroppedFrames = report?.droppedVideoFrames ?? 0;
+      } catch {
+        // Best-effort bookkeeping only.
+      }
+
+      return {
+        creationTime: report?.creationTime ?? 0,
+        totalVideoFrames: report?.totalVideoFrames ?? 0,
+        droppedVideoFrames: 0,
+        corruptedVideoFrames: 0,
+        totalFrameDelay: 0,
+      };
+    };
+
+    try {
+      Object.defineProperty(proto, '__streamcueFrameGuard', { value: true });
+    } catch {
+      // The guard still works without the marker.
+    }
+
+    return true;
+  }
+
   function isBelowHd(videoWidth) {
     const width = Number(videoWidth);
     return Number.isFinite(width) && width > 0 && width < HD_WIDTH;
@@ -418,13 +465,15 @@ function createQualityModule() {
     SETTINGS_ELEMENT_ID,
     HD_WIDTH,
     VIDEO_PROFILES,
-    AUDIO_PROFILES,
+    STEREO_PROFILES,
+    SURROUND_PROFILES,
     TEXT_PROFILES,
     buildProfiles,
     buildPatches,
     patchPlayercore,
     parsePlayerVersion,
     describeOutcome,
+    installFrameQualityGuard,
     isBelowHd,
   };
 }

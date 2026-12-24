@@ -38,7 +38,11 @@ function createQualityModule() {
     'playready-h264hpl40-dash',
   ]);
 
-  const AUDIO_PROFILES = Object.freeze(['heaac-2-dash', 'heaac-2hq-dash', 'heaac-5.1-dash']);
+  // HE-AAC for stereo and 5.1 alike. xHE-AAC is deliberately never requested:
+  // the player would then switch codec when you move between a stereo and a
+  // 5.1 track, which is what makes Netflix stop with an error mid-episode.
+  const STEREO_PROFILES = Object.freeze(['heaac-2-dash', 'heaac-2hq-dash']);
+  const SURROUND_PROFILES = Object.freeze(['heaac-5.1-dash']);
 
   const TEXT_PROFILES = Object.freeze([
     'dfxp-ls-sdh',
@@ -50,8 +54,9 @@ function createQualityModule() {
     'iso_23001_18-dash-live',
   ]);
 
-  function buildProfiles() {
-    return [...VIDEO_PROFILES, ...AUDIO_PROFILES, ...TEXT_PROFILES];
+  function buildProfiles({ surround = true } = {}) {
+    const audio = surround ? [...STEREO_PROFILES, ...SURROUND_PROFILES] : [...STEREO_PROFILES];
+    return [...VIDEO_PROFILES, ...audio, ...TEXT_PROFILES];
   }
 
   // Each patch names the shape it expects and what it does. `required` marks
@@ -147,6 +152,43 @@ function createQualityModule() {
     return 'applied';
   }
 
+  // Netflix lowers the resolution when the video element reports dropped
+  // frames, which is how a machine that is only just keeping up ends up on
+  // 720p. Reporting zero keeps the resolution it started with. The real count
+  // is kept on the element for anyone who wants to check.
+  function installFrameQualityGuard(win = globalThis) {
+    const proto = win?.HTMLVideoElement?.prototype;
+    if (!proto || typeof proto.getVideoPlaybackQuality !== 'function') return false;
+    if (proto.__streamcueFrameGuard === true) return true;
+
+    const original = proto.getVideoPlaybackQuality;
+
+    proto.getVideoPlaybackQuality = function guardedVideoPlaybackQuality() {
+      const report = original.call(this);
+      try {
+        win.__streamcueRealDroppedFrames = report?.droppedVideoFrames ?? 0;
+      } catch {
+        // Best-effort bookkeeping only.
+      }
+
+      return {
+        creationTime: report?.creationTime ?? 0,
+        totalVideoFrames: report?.totalVideoFrames ?? 0,
+        droppedVideoFrames: 0,
+        corruptedVideoFrames: 0,
+        totalFrameDelay: 0,
+      };
+    };
+
+    try {
+      Object.defineProperty(proto, '__streamcueFrameGuard', { value: true });
+    } catch {
+      // The guard still works without the marker.
+    }
+
+    return true;
+  }
+
   function isBelowHd(videoWidth) {
     const width = Number(videoWidth);
     return Number.isFinite(width) && width > 0 && width < HD_WIDTH;
@@ -157,13 +199,15 @@ function createQualityModule() {
     SETTINGS_ELEMENT_ID,
     HD_WIDTH,
     VIDEO_PROFILES,
-    AUDIO_PROFILES,
+    STEREO_PROFILES,
+    SURROUND_PROFILES,
     TEXT_PROFILES,
     buildProfiles,
     buildPatches,
     patchPlayercore,
     parsePlayerVersion,
     describeOutcome,
+    installFrameQualityGuard,
     isBelowHd,
   };
 }
@@ -196,7 +240,7 @@ function createQualityModule() {
   const quality = createQualityModule();
 
   function readOptions() {
-    const fallback = { enabled: true, forceMaxBitrate: true };
+    const fallback = { enabled: true, forceMaxBitrate: true, surround: true, holdQuality: false };
 
     try {
       const element = document.getElementById(quality.SETTINGS_ELEMENT_ID);
@@ -206,6 +250,8 @@ function createQualityModule() {
       return {
         enabled: parsed.enabled !== false,
         forceMaxBitrate: parsed.forceMaxBitrate !== false,
+        surround: parsed.surround !== false,
+        holdQuality: parsed.holdQuality === true,
       };
     } catch {
       return fallback;
@@ -334,38 +380,44 @@ function createQualityModule() {
   }
 
   function startBitrateAutomation() {
-    let attempts = 0;
+    // The override is a pin on the stream that is playing now. Netflix rebuilds
+    // the player on a manifest change, an episode change or a recovery, and the
+    // pin does not survive that, so it is re-applied when the element reloads
+    // its media. Bounded per element so a stubborn menu cannot spin.
+    const MAX_PINS_PER_ELEMENT = 3;
+    const pins = new WeakMap();
     let style = null;
-    let activeVideo = null;
 
     function finish() {
       if (style && style.parentNode) style.parentNode.removeChild(style);
       style = null;
     }
 
-    function run() {
-      if (attempts > 40) {
+    function run(video, attempt = 0) {
+      if (attempt > 40) {
         finish();
         return;
       }
-      attempts += 1;
 
       if (style === null) style = hideMenuStyle();
 
       if (forceMaxBitrate(finish)) {
-        console.info(`${TAG} max bitrate selected`);
+        const count = (pins.get(video) || 0) + 1;
+        pins.set(video, count);
+        console.info(`${TAG} max bitrate pinned (${count} on this player)`);
         return;
       }
 
-      setTimeout(run, 250);
+      setTimeout(() => run(video, attempt + 1), 250);
     }
 
     function onPlayback() {
       const video = document.querySelector('video');
-      if (!video || video === activeVideo) return;
-      activeVideo = video;
-      attempts = 0;
-      setTimeout(run, 1200);
+      if (!video) return;
+      if ((pins.get(video) || 0) >= MAX_PINS_PER_ELEMENT) return;
+
+      // Let the player finish its own startup before driving its menu.
+      setTimeout(() => run(video), 1200);
     }
 
     document.addEventListener('loadedmetadata', onPlayback, true);
@@ -426,13 +478,18 @@ function createQualityModule() {
 
     // The patched player calls this at manifest-request time, which happens
     // long after this script runs.
-    window.__streamcueProfiles = quality.buildProfiles;
+    window.__streamcueProfiles = () => quality.buildProfiles({ surround: options.surround });
 
     try {
       (0, eval)(result.source);
     } catch (error) {
       console.error(`${TAG} patched playercore failed to run:`, error);
       return;
+    }
+
+    if (options.holdQuality) {
+      const guarded = quality.installFrameQualityGuard(window);
+      console.info(`${TAG} dropped-frame reporting ${guarded ? 'pinned to zero' : 'unavailable'}`);
     }
 
     if (options.forceMaxBitrate) startBitrateAutomation();

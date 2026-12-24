@@ -24,6 +24,8 @@
       element.textContent = JSON.stringify({
         enabled: settings.quality?.enabled !== false,
         forceMaxBitrate: settings.quality?.forceMaxBitrate !== false,
+        surround: settings.quality?.surround !== false,
+        holdQuality: settings.quality?.holdQuality === true,
       });
 
       (document.documentElement || document.head).appendChild(element);

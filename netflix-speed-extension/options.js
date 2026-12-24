@@ -22,6 +22,8 @@
     householdBypass: document.getElementById('household-bypass'),
     qualityEnabled: document.getElementById('quality-enabled'),
     qualityMaxBitrate: document.getElementById('quality-max-bitrate'),
+    qualitySurround: document.getElementById('quality-surround'),
+    qualityHold: document.getElementById('quality-hold'),
   };
 
   const siteInputs = Object.fromEntries(
@@ -65,6 +67,8 @@
     elements.householdBypass.checked = settings.householdBypass === true;
     elements.qualityEnabled.checked = settings.quality?.enabled !== false;
     elements.qualityMaxBitrate.checked = settings.quality?.forceMaxBitrate !== false;
+    elements.qualitySurround.checked = settings.quality?.surround !== false;
+    elements.qualityHold.checked = settings.quality?.holdQuality === true;
 
     for (const siteId of SITE_IDS) {
       siteInputs[siteId].checked = settings.perSite[siteId] !== false;
@@ -126,6 +130,14 @@
 
   elements.qualityMaxBitrate.addEventListener('change', () => {
     save({ quality: { forceMaxBitrate: elements.qualityMaxBitrate.checked } });
+  });
+
+  elements.qualitySurround.addEventListener('change', () => {
+    save({ quality: { surround: elements.qualitySurround.checked } });
+  });
+
+  elements.qualityHold.addEventListener('change', () => {
+    save({ quality: { holdQuality: elements.qualityHold.checked } });
   });
 
   for (const siteId of SITE_IDS) {

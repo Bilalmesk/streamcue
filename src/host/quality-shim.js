@@ -25,7 +25,7 @@
   const quality = createQualityModule();
 
   function readOptions() {
-    const fallback = { enabled: true, forceMaxBitrate: true };
+    const fallback = { enabled: true, forceMaxBitrate: true, surround: true, holdQuality: false };
 
     try {
       const element = document.getElementById(quality.SETTINGS_ELEMENT_ID);
@@ -35,6 +35,8 @@
       return {
         enabled: parsed.enabled !== false,
         forceMaxBitrate: parsed.forceMaxBitrate !== false,
+        surround: parsed.surround !== false,
+        holdQuality: parsed.holdQuality === true,
       };
     } catch {
       return fallback;
@@ -163,38 +165,44 @@
   }
 
   function startBitrateAutomation() {
-    let attempts = 0;
+    // The override is a pin on the stream that is playing now. Netflix rebuilds
+    // the player on a manifest change, an episode change or a recovery, and the
+    // pin does not survive that, so it is re-applied when the element reloads
+    // its media. Bounded per element so a stubborn menu cannot spin.
+    const MAX_PINS_PER_ELEMENT = 3;
+    const pins = new WeakMap();
     let style = null;
-    let activeVideo = null;
 
     function finish() {
       if (style && style.parentNode) style.parentNode.removeChild(style);
       style = null;
     }
 
-    function run() {
-      if (attempts > 40) {
+    function run(video, attempt = 0) {
+      if (attempt > 40) {
         finish();
         return;
       }
-      attempts += 1;
 
       if (style === null) style = hideMenuStyle();
 
       if (forceMaxBitrate(finish)) {
-        console.info(`${TAG} max bitrate selected`);
+        const count = (pins.get(video) || 0) + 1;
+        pins.set(video, count);
+        console.info(`${TAG} max bitrate pinned (${count} on this player)`);
         return;
       }
 
-      setTimeout(run, 250);
+      setTimeout(() => run(video, attempt + 1), 250);
     }
 
     function onPlayback() {
       const video = document.querySelector('video');
-      if (!video || video === activeVideo) return;
-      activeVideo = video;
-      attempts = 0;
-      setTimeout(run, 1200);
+      if (!video) return;
+      if ((pins.get(video) || 0) >= MAX_PINS_PER_ELEMENT) return;
+
+      // Let the player finish its own startup before driving its menu.
+      setTimeout(() => run(video), 1200);
     }
 
     document.addEventListener('loadedmetadata', onPlayback, true);
@@ -255,13 +263,18 @@
 
     // The patched player calls this at manifest-request time, which happens
     // long after this script runs.
-    window.__streamcueProfiles = quality.buildProfiles;
+    window.__streamcueProfiles = () => quality.buildProfiles({ surround: options.surround });
 
     try {
       (0, eval)(result.source);
     } catch (error) {
       console.error(`${TAG} patched playercore failed to run:`, error);
       return;
+    }
+
+    if (options.holdQuality) {
+      const guarded = quality.installFrameQualityGuard(window);
+      console.info(`${TAG} dropped-frame reporting ${guarded ? 'pinned to zero' : 'unavailable'}`);
     }
 
     if (options.forceMaxBitrate) startBitrateAutomation();

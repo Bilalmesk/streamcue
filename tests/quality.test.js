@@ -94,3 +94,66 @@ test('isBelowHd only judges a real, measured width', () => {
   assert.equal(quality.isBelowHd(0), false);
   assert.equal(quality.isBelowHd(undefined), false);
 });
+
+test('surround is opt-out and never mixes codecs', () => {
+  const withSurround = quality.buildProfiles({ surround: true });
+  const stereoOnly = quality.buildProfiles({ surround: false });
+
+  assert.ok(withSurround.includes('heaac-5.1-dash'));
+  assert.equal(stereoOnly.includes('heaac-5.1-dash'), false);
+
+  // Turning it off only removes the 5.1 profile: everything else is untouched,
+  // so a title without a 5.1 track plays exactly as it would otherwise.
+  assert.equal(stereoOnly.every((profile) => withSurround.includes(profile)), true);
+  assert.equal(withSurround.length - stereoOnly.length, 1);
+
+  // Stereo and 5.1 share HE-AAC; xHE-AAC is what makes track switching break.
+  for (const profile of [...withSurround, ...stereoOnly]) {
+    assert.equal(profile.includes('xheaac'), false);
+  }
+});
+
+function fakeWindow(dropped) {
+  function HTMLVideoElement() {}
+  HTMLVideoElement.prototype.getVideoPlaybackQuality = function getVideoPlaybackQuality() {
+    return {
+      creationTime: 12,
+      totalVideoFrames: 500,
+      droppedVideoFrames: dropped,
+      corruptedVideoFrames: 2,
+      totalFrameDelay: 0.5,
+    };
+  };
+
+  return { HTMLVideoElement };
+}
+
+test('installFrameQualityGuard reports zero drops and keeps the real count', () => {
+  const win = fakeWindow(37);
+  assert.equal(quality.installFrameQualityGuard(win), true);
+
+  const video = new win.HTMLVideoElement();
+  const report = video.getVideoPlaybackQuality();
+
+  assert.equal(report.droppedVideoFrames, 0);
+  assert.equal(report.corruptedVideoFrames, 0);
+  assert.equal(report.totalVideoFrames, 500);
+  assert.equal(report.creationTime, 12);
+  assert.equal(win.__streamcueRealDroppedFrames, 37);
+});
+
+test('installFrameQualityGuard installs once and is a no-op without the API', () => {
+  const win = fakeWindow(3);
+  const wrapped = win.HTMLVideoElement.prototype.getVideoPlaybackQuality;
+
+  assert.equal(quality.installFrameQualityGuard(win), true);
+  assert.equal(quality.installFrameQualityGuard(win), true);
+  assert.notEqual(win.HTMLVideoElement.prototype.getVideoPlaybackQuality, wrapped);
+
+  const second = new win.HTMLVideoElement();
+  second.getVideoPlaybackQuality();
+  assert.equal(win.__streamcueRealDroppedFrames, 3);
+
+  assert.equal(quality.installFrameQualityGuard({}), false);
+  assert.equal(quality.installFrameQualityGuard(undefined), false);
+});
