@@ -1,6 +1,6 @@
 {
   "name": "streamcue",
-  "version": "3.5.3",
+  "version": "3.2.7",
   "private": true,
   "description": "Speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube.",
   "license": "MIT",

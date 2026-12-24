@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Netflix Speed Keys
 // @namespace    https://github.com/local/netflix-speed-keys
-// @version      3.5.7
+// @version      3.2.7
 // @updateURL    https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @downloadURL  https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @description  StreamCue — speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube.

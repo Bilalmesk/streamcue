@@ -173,6 +173,8 @@ Generated files are committed so the userscript and unpacked extension work with
 
 ## Changelog
 
+- **3.2.7** — Netflix quality reaches the player. The shim now lists the page that loads it, not only the CDN origins, which is what had kept it from running at all; the levels panel reads Netflix's own bitrate menu, so the current bitrate and VMAF are the player's numbers rather than a second conversion of them; and picking a level now moves the select the player reads instead of setting an attribute it has already built past.
+- **3.3.0** — Netflix quality: the player's stream list is patched on load so 1080p is actually requested, with an optional max-bitrate pin. Fails open to the stock player, reports failures in the dock, and `tools/check-playercore.js` checks the patches against the live player.
 - **3.2.6** — The Netflix popup offers Next Episode when Netflix shows it beside Watch Credits. Automatic advance waits for playback to finish.
 - **3.2.5** — StreamCue waits for playback to finish before automatically using Next Episode or Skip Credits.
 - **3.2.4** — Speed shortcuts update the readout without opening the dock. The mouse wheel shows a temporary volume indicator.
@@ -182,7 +184,6 @@ Generated files are committed so the userscript and unpacked extension work with
 - **3.2.0** — Added ten-second jumps and speed-adjusted time remaining in the dock and popup. Fixed speed stepping in the Crunchyroll frame and stale speed displays.
 - **3.1.0** — Updated the in-player dock and toolbar popup with a matching speed panel. The extension popup now includes a fine speed slider.
 - **3.0.2** — Redesigned the popup with service colors, larger speed controls, and labeled switches. Tampermonkey checks GitHub for updates.
-- **3.3.0** — Netflix quality: the player's stream list is patched on load so 1080p is actually requested, with an optional max-bitrate pin. Fails open to the stock player, reports failures in the dock, and `tools/check-playercore.js` checks the patches against the live player.
 - **3.0.1** — Renamed to StreamCue. The Netflix popup opens directly to the household setting outside watch pages and shows playback controls on watch pages.
 - **3.0.0** — Renamed BingeKit. Multilingual skip matching, broader skip-control discovery, Crunchyroll cross-origin Vilos player bridge, Netflix household switch on ordinary pages and in the popup, redesigned popup with binge controls, YouTube wheel volume, Netflix double-click fullscreen, early household-flag mirror.
 - **2.1.0** — Binge kit: auto-skip intro/recap/credits, next episode, and "still watching" dismissal; `S` manual skip; `J`/`L` ±10s seek (not on YouTube); mouse-wheel volume; double-click fullscreen; dock settings groups; opt-in Netflix household-check bypass.

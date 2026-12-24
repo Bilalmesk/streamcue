@@ -56,6 +56,7 @@
         <nav aria-label="Main">
           <a href="#dock">Speed demo</a>
           <a href="#sites">Players</a>
+          <a href="#quality">1080p</a>
           <a href="#questions">FAQ</a>
         </nav>
         <a class="button" href="#install">Get StreamCue</a>
@@ -137,6 +138,34 @@
           </div>
         </div>
       </section>
+      <section id="quality" class="band">
+        <div class="shell">
+          <h2>Real 1080p on Netflix</h2>
+          <p>
+            Netflix decides what quality to offer per browser, and the DRM is not the limit:
+            Chrome, Edge, Brave and Firefox all decrypt 1080p. The gate is the list of stream
+            profiles the player sends with every manifest request, and the player builds that
+            list from what your browser claims to support.
+          </p>
+          <p>
+            The extension replaces that list with one that carries the 1080p profiles. It does
+            not bundle or modify Netflix code: it swaps the list and leaves DRM negotiation,
+            licensing and adaptive bitrate exactly as shipped. If Netflix changes the player
+            so the swap no longer applies, it runs the untouched player instead of a
+            half-patched one, so playback is never the thing that breaks.
+          </p>
+          <p>
+            Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> over the player for the quality
+            panel: the resolution and bitrate you are actually getting, the levels the title
+            offers, and one button per level to pin it. Every number is read from the player,
+            and when it cannot read one it says so rather than showing a guess.
+          </p>
+          <p>
+            <strong>Extension only.</strong> A userscript cannot redirect a request, so the
+            Tampermonkey build leaves this out.
+          </p>
+        </div>
+      </section>
       <section id="install" class="shell">
         <h2>Install StreamCue</h2>
         <p>Choose one version to avoid duplicate controls.</p>
@@ -182,6 +211,14 @@
               <p>
                 The script changes the video element directly. Some players keep their own
                 label at 1×; the dock shows the real rate. Trust the dock.
+              </p>
+            </details>
+            <details>
+              <summary>Does the 1080p patch send anything anywhere?</summary>
+              <p>
+                No. The profile list is replaced inside your browser as the player loads. The
+                only request that changes is the one the player already makes to Netflix, and
+                no Netflix code is copied or modified.
               </p>
             </details>
             <details>
