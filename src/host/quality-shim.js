@@ -85,6 +85,15 @@
   }
 
   function postToParent(payload) {
+    // The panel may be listening in this very window (when the player runs in
+    // the top document) or in the parent (when it runs in a frame). Post to
+    // both; only the one that has a listener reacts.
+    try {
+      window.postMessage(payload, '*');
+    } catch {
+      // Nothing to do.
+    }
+
     try {
       if (window.parent && window.parent !== window) window.parent.postMessage(payload, '*');
     } catch {
@@ -231,13 +240,108 @@
     onPlayback();
   }
 
-  function currentState() {
-    const state = panel.readState({
-      playback: window.__streamcuePlayback,
-      video: document.querySelector('video'),
+  // The levels and the current bitrate come from Netflix's own bitrate menu.
+  // That select is built by the player from the streams it holds for this
+  // title, so it is the real ladder; the extension that works today drives the
+  // same select. The player object itself is not reachable from the public
+  // interface, which is why reading it directly did not work.
+  function readMenu(done) {
+    const style = hideMenuStyle();
+    let attempts = 0;
+    let finished = false;
+
+    function finish(result) {
+      if (finished) return;
+      finished = true;
+      if (style && style.parentNode) style.parentNode.removeChild(style);
+      done(result);
+    }
+
+    function closeMenu() {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          keyCode: 66,
+          ctrlKey: true,
+          altKey: true,
+          shiftKey: true,
+        }),
+      );
+    }
+
+    function poll() {
+      attempts += 1;
+
+      const videoLabel =
+        byXPath("//div[text()='Video Bitrate / VMAF']") || byXPath("//div[text()='Video Bitrate']");
+
+      if (videoLabel) {
+        let levels = [];
+        let selectedBitrate = null;
+
+        try {
+          const select = videoLabel.parentElement.querySelector('select');
+          const options = select ? Array.from(select.options) : [];
+          levels = panel.levelsFromMenuOptions(options);
+
+          const selected = options.findIndex((option) => option.selected);
+          if (selected >= 0) {
+            const value = Number(options[selected].value);
+            if (Number.isFinite(value) && value > 0) selectedBitrate = value;
+          }
+        } catch {
+          levels = [];
+        }
+
+        closeMenu();
+        finish({ levels, selectedBitrate });
+        return;
+      }
+
+      if (attempts > 24) {
+        finish(null);
+        return;
+      }
+
+      setTimeout(poll, 150);
+    }
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        keyCode: 66,
+        ctrlKey: true,
+        altKey: true,
+        shiftKey: true,
+      }),
+    );
+    setTimeout(poll, 150);
+  }
+
+  function replyState(id) {
+    const video = document.querySelector('video');
+    const width = Number(video?.videoWidth) || 0;
+    const height = Number(video?.videoHeight) || 0;
+
+    const state = {
+      resolution: width > 0 && height > 0 ? { width, height } : null,
+      bitrate: null,
+      levels: [],
+      pinned: pinnedHeight,
+      notes: [],
+    };
+
+    readMenu((menu) => {
+      if (menu && menu.levels.length > 0) {
+        state.levels = menu.levels;
+        state.bitrate = menu.selectedBitrate;
+      } else {
+        state.notes.push('levels: cannot read them from the player');
+      }
+
+      if (state.bitrate === null) state.notes.push('bitrate: cannot read it from the player');
+      if (state.resolution === null) state.notes.push('resolution: cannot read it from the player');
+
+      postToParent({ type: 'streamcue-quality-state', id, state, playerVersion });
     });
-    state.pinned = pinnedHeight;
-    return state;
   }
 
   function applyLevel(bitrate, height, reply) {
@@ -273,21 +377,15 @@
     if (!data || typeof data.type !== 'string') return;
 
     if (data.type === 'streamcue-quality-query') {
-      postToParent({
-        type: 'streamcue-quality-state',
-        id: data.id,
-        state: currentState(),
-        playerVersion,
-      });
+      replyState(data.id);
       return;
     }
 
     if (data.type === 'streamcue-quality-pin') {
       const bitrate = Number(data.bitrate);
-      const height = Number(data.height);
       if (!Number.isFinite(bitrate) || bitrate <= 0) return;
 
-      applyLevel(bitrate, Number.isFinite(height) ? height : null, (ok) => {
+      applyLevel(bitrate, bitrate, (ok) => {
         postToParent({ type: 'streamcue-quality-pinned', ok, height: pinnedHeight });
       });
       return;

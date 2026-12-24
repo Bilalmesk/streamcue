@@ -324,6 +324,28 @@ function createQualityPanelModule() {
     return state;
   }
 
+  // The levels are the options in Netflix's own bitrate menu: the player builds
+  // that list from the streams it has for this title, so it is the title's real
+  // ladder rather than a guess. The working extension drives the same select.
+  function levelsFromMenuOptions(options) {
+    if (!options || typeof options.length !== 'number') return [];
+
+    const levels = [];
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index];
+      const bitrate = Number(option?.value ?? option?.getAttribute?.('value'));
+      if (!Number.isFinite(bitrate) || bitrate <= 0) continue;
+
+      const raw = String(option?.textContent ?? option?.label ?? '').trim();
+      // Netflix labels these options with the bitrate in kbps.
+      const label = /^\d+$/.test(raw) ? formatBitrate(Number(raw) * 1000) || raw : raw;
+
+      levels.push({ bitrate, label: label || formatBitrate(bitrate) || `${bitrate}` });
+    }
+
+    return levels;
+  }
+
   // The option in Netflix's own bitrate menu that matches a level, matched by
   // the bitrate the player reported for it.
   function findOptionIndex(options, bitrate) {
@@ -447,9 +469,10 @@ function createQualityPanelModule() {
       for (const level of levels) {
         const button = doc.createElement('button');
         button.type = 'button';
-        button.textContent = `${level.height}p`;
+        button.textContent = level.label || (level.height ? `${level.height}p` : 'level');
         button.title = formatBitrate(level.bitrate) || '';
-        button.setAttribute('aria-pressed', String(pinned === level.height));
+        const isPinned = pinned !== null && (pinned === level.bitrate || pinned === level.height);
+        button.setAttribute('aria-pressed', String(isPinned));
         button.addEventListener('click', () => onPin(level));
         buttonRow.append(button);
       }
@@ -463,8 +486,17 @@ function createQualityPanelModule() {
       }
     }
 
+    // Only the fullscreen element's subtree is painted while something is
+    // fullscreen, so the card has to live inside it to be visible there.
+    function mount(parent) {
+      ensure();
+      const target = parent || doc.body || doc.documentElement;
+      if (target && root.parentNode !== target) target.appendChild(root);
+    }
+
     function show(state, options) {
       render(state, options);
+      mount();
       root.hidden = false;
     }
 
@@ -482,7 +514,7 @@ function createQualityPanelModule() {
       root = null;
     }
 
-    return { show, hide, isOpen, destroy, render, element: () => root };
+    return { show, hide, isOpen, destroy, render, mount, element: () => root };
   }
 
   return {
@@ -491,6 +523,7 @@ function createQualityPanelModule() {
     formatBitrate,
     formatResolution,
     normalizeLevels,
+    levelsFromMenuOptions,
     readState,
     findOptionIndex,
   };
@@ -584,6 +617,15 @@ function createQualityPanelModule() {
   }
 
   function postToParent(payload) {
+    // The panel may be listening in this very window (when the player runs in
+    // the top document) or in the parent (when it runs in a frame). Post to
+    // both; only the one that has a listener reacts.
+    try {
+      window.postMessage(payload, '*');
+    } catch {
+      // Nothing to do.
+    }
+
     try {
       if (window.parent && window.parent !== window) window.parent.postMessage(payload, '*');
     } catch {
@@ -730,13 +772,108 @@ function createQualityPanelModule() {
     onPlayback();
   }
 
-  function currentState() {
-    const state = panel.readState({
-      playback: window.__streamcuePlayback,
-      video: document.querySelector('video'),
+  // The levels and the current bitrate come from Netflix's own bitrate menu.
+  // That select is built by the player from the streams it holds for this
+  // title, so it is the real ladder; the extension that works today drives the
+  // same select. The player object itself is not reachable from the public
+  // interface, which is why reading it directly did not work.
+  function readMenu(done) {
+    const style = hideMenuStyle();
+    let attempts = 0;
+    let finished = false;
+
+    function finish(result) {
+      if (finished) return;
+      finished = true;
+      if (style && style.parentNode) style.parentNode.removeChild(style);
+      done(result);
+    }
+
+    function closeMenu() {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          keyCode: 66,
+          ctrlKey: true,
+          altKey: true,
+          shiftKey: true,
+        }),
+      );
+    }
+
+    function poll() {
+      attempts += 1;
+
+      const videoLabel =
+        byXPath("//div[text()='Video Bitrate / VMAF']") || byXPath("//div[text()='Video Bitrate']");
+
+      if (videoLabel) {
+        let levels = [];
+        let selectedBitrate = null;
+
+        try {
+          const select = videoLabel.parentElement.querySelector('select');
+          const options = select ? Array.from(select.options) : [];
+          levels = panel.levelsFromMenuOptions(options);
+
+          const selected = options.findIndex((option) => option.selected);
+          if (selected >= 0) {
+            const value = Number(options[selected].value);
+            if (Number.isFinite(value) && value > 0) selectedBitrate = value;
+          }
+        } catch {
+          levels = [];
+        }
+
+        closeMenu();
+        finish({ levels, selectedBitrate });
+        return;
+      }
+
+      if (attempts > 24) {
+        finish(null);
+        return;
+      }
+
+      setTimeout(poll, 150);
+    }
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        keyCode: 66,
+        ctrlKey: true,
+        altKey: true,
+        shiftKey: true,
+      }),
+    );
+    setTimeout(poll, 150);
+  }
+
+  function replyState(id) {
+    const video = document.querySelector('video');
+    const width = Number(video?.videoWidth) || 0;
+    const height = Number(video?.videoHeight) || 0;
+
+    const state = {
+      resolution: width > 0 && height > 0 ? { width, height } : null,
+      bitrate: null,
+      levels: [],
+      pinned: pinnedHeight,
+      notes: [],
+    };
+
+    readMenu((menu) => {
+      if (menu && menu.levels.length > 0) {
+        state.levels = menu.levels;
+        state.bitrate = menu.selectedBitrate;
+      } else {
+        state.notes.push('levels: cannot read them from the player');
+      }
+
+      if (state.bitrate === null) state.notes.push('bitrate: cannot read it from the player');
+      if (state.resolution === null) state.notes.push('resolution: cannot read it from the player');
+
+      postToParent({ type: 'streamcue-quality-state', id, state, playerVersion });
     });
-    state.pinned = pinnedHeight;
-    return state;
   }
 
   function applyLevel(bitrate, height, reply) {
@@ -772,21 +909,15 @@ function createQualityPanelModule() {
     if (!data || typeof data.type !== 'string') return;
 
     if (data.type === 'streamcue-quality-query') {
-      postToParent({
-        type: 'streamcue-quality-state',
-        id: data.id,
-        state: currentState(),
-        playerVersion,
-      });
+      replyState(data.id);
       return;
     }
 
     if (data.type === 'streamcue-quality-pin') {
       const bitrate = Number(data.bitrate);
-      const height = Number(data.height);
       if (!Number.isFinite(bitrate) || bitrate <= 0) return;
 
-      applyLevel(bitrate, Number.isFinite(height) ? height : null, (ok) => {
+      applyLevel(bitrate, bitrate, (ok) => {
         postToParent({ type: 'streamcue-quality-pinned', ok, height: pinnedHeight });
       });
       return;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Netflix Speed Keys
 // @namespace    https://github.com/local/netflix-speed-keys
-// @version      3.5.0
+// @version      3.5.1
 // @updateURL    https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @downloadURL  https://github.com/Bilalmesk/streamcue/raw/refs/heads/main/netflix-speed.user.js
 // @description  StreamCue — speed, skip, and binge controls for Netflix, Crunchyroll, Prime Video, and YouTube.
@@ -590,6 +590,28 @@ function createQualityPanelModule() {
     return state;
   }
 
+  // The levels are the options in Netflix's own bitrate menu: the player builds
+  // that list from the streams it has for this title, so it is the title's real
+  // ladder rather than a guess. The working extension drives the same select.
+  function levelsFromMenuOptions(options) {
+    if (!options || typeof options.length !== 'number') return [];
+
+    const levels = [];
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index];
+      const bitrate = Number(option?.value ?? option?.getAttribute?.('value'));
+      if (!Number.isFinite(bitrate) || bitrate <= 0) continue;
+
+      const raw = String(option?.textContent ?? option?.label ?? '').trim();
+      // Netflix labels these options with the bitrate in kbps.
+      const label = /^\d+$/.test(raw) ? formatBitrate(Number(raw) * 1000) || raw : raw;
+
+      levels.push({ bitrate, label: label || formatBitrate(bitrate) || `${bitrate}` });
+    }
+
+    return levels;
+  }
+
   // The option in Netflix's own bitrate menu that matches a level, matched by
   // the bitrate the player reported for it.
   function findOptionIndex(options, bitrate) {
@@ -713,9 +735,10 @@ function createQualityPanelModule() {
       for (const level of levels) {
         const button = doc.createElement('button');
         button.type = 'button';
-        button.textContent = `${level.height}p`;
+        button.textContent = level.label || (level.height ? `${level.height}p` : 'level');
         button.title = formatBitrate(level.bitrate) || '';
-        button.setAttribute('aria-pressed', String(pinned === level.height));
+        const isPinned = pinned !== null && (pinned === level.bitrate || pinned === level.height);
+        button.setAttribute('aria-pressed', String(isPinned));
         button.addEventListener('click', () => onPin(level));
         buttonRow.append(button);
       }
@@ -729,8 +752,17 @@ function createQualityPanelModule() {
       }
     }
 
+    // Only the fullscreen element's subtree is painted while something is
+    // fullscreen, so the card has to live inside it to be visible there.
+    function mount(parent) {
+      ensure();
+      const target = parent || doc.body || doc.documentElement;
+      if (target && root.parentNode !== target) target.appendChild(root);
+    }
+
     function show(state, options) {
       render(state, options);
+      mount();
       root.hidden = false;
     }
 
@@ -748,7 +780,7 @@ function createQualityPanelModule() {
       root = null;
     }
 
-    return { show, hide, isOpen, destroy, render, element: () => root };
+    return { show, hide, isOpen, destroy, render, mount, element: () => root };
   }
 
   return {
@@ -757,6 +789,7 @@ function createQualityPanelModule() {
     formatBitrate,
     formatResolution,
     normalizeLevels,
+    levelsFromMenuOptions,
     readState,
     findOptionIndex,
   };

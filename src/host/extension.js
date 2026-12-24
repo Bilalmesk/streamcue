@@ -86,6 +86,17 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
 
     function postToPlayerFrames(message) {
       let sent = 0;
+
+      // The shim may be running in this very document (when the player is not
+      // in a frame) or in a frame. Post to both and let the one that has a
+      // listener answer.
+      try {
+        window.postMessage(message, '*');
+        sent += 1;
+      } catch {
+        // Nothing to do.
+      }
+
       try {
         for (let index = 0; index < window.frames.length; index += 1) {
           try {
@@ -129,12 +140,18 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       postToPlayerFrames({ type: 'streamcue-quality-query', id: pendingId });
     }
 
+    function fullscreenParent() {
+      return document.fullscreenElement || document.body;
+    }
+
     function toggle() {
       const card = ensurePanel();
       if (card.isOpen()) {
         card.hide();
         return;
       }
+
+      card.mount(fullscreenParent());
 
       // Open at once with what is known locally, then fill in from the player.
       card.show(
@@ -160,13 +177,21 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       if (event.key === 'Escape' && panel && panel.isOpen()) panel.hide();
     });
 
+    // Fullscreen can be entered or left with the card open; follow the element
+    // that is actually being painted.
+    document.addEventListener('fullscreenchange', () => {
+      if (!panel || !panel.isOpen()) return;
+      panel.mount(fullscreenParent());
+    });
+
     window.addEventListener('message', (event) => {
       const data = event.data;
       if (!data || data.type !== 'streamcue-quality-state') return;
       if (data.id !== pendingId) return;
 
       lastPlayerVersion = data.playerVersion || lastPlayerVersion;
-      panel?.show(data.state, { playerVersion: lastPlayerVersion });
+      panel?.render(data.state, { playerVersion: lastPlayerVersion });
+      panel?.mount(fullscreenParent());
     });
 
     // Say where it is, once per browser session, on a watch page.

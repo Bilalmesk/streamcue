@@ -574,6 +574,28 @@ function createQualityPanelModule() {
     return state;
   }
 
+  // The levels are the options in Netflix's own bitrate menu: the player builds
+  // that list from the streams it has for this title, so it is the title's real
+  // ladder rather than a guess. The working extension drives the same select.
+  function levelsFromMenuOptions(options) {
+    if (!options || typeof options.length !== 'number') return [];
+
+    const levels = [];
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index];
+      const bitrate = Number(option?.value ?? option?.getAttribute?.('value'));
+      if (!Number.isFinite(bitrate) || bitrate <= 0) continue;
+
+      const raw = String(option?.textContent ?? option?.label ?? '').trim();
+      // Netflix labels these options with the bitrate in kbps.
+      const label = /^\d+$/.test(raw) ? formatBitrate(Number(raw) * 1000) || raw : raw;
+
+      levels.push({ bitrate, label: label || formatBitrate(bitrate) || `${bitrate}` });
+    }
+
+    return levels;
+  }
+
   // The option in Netflix's own bitrate menu that matches a level, matched by
   // the bitrate the player reported for it.
   function findOptionIndex(options, bitrate) {
@@ -697,9 +719,10 @@ function createQualityPanelModule() {
       for (const level of levels) {
         const button = doc.createElement('button');
         button.type = 'button';
-        button.textContent = `${level.height}p`;
+        button.textContent = level.label || (level.height ? `${level.height}p` : 'level');
         button.title = formatBitrate(level.bitrate) || '';
-        button.setAttribute('aria-pressed', String(pinned === level.height));
+        const isPinned = pinned !== null && (pinned === level.bitrate || pinned === level.height);
+        button.setAttribute('aria-pressed', String(isPinned));
         button.addEventListener('click', () => onPin(level));
         buttonRow.append(button);
       }
@@ -713,8 +736,17 @@ function createQualityPanelModule() {
       }
     }
 
+    // Only the fullscreen element's subtree is painted while something is
+    // fullscreen, so the card has to live inside it to be visible there.
+    function mount(parent) {
+      ensure();
+      const target = parent || doc.body || doc.documentElement;
+      if (target && root.parentNode !== target) target.appendChild(root);
+    }
+
     function show(state, options) {
       render(state, options);
+      mount();
       root.hidden = false;
     }
 
@@ -732,7 +764,7 @@ function createQualityPanelModule() {
       root = null;
     }
 
-    return { show, hide, isOpen, destroy, render, element: () => root };
+    return { show, hide, isOpen, destroy, render, mount, element: () => root };
   }
 
   return {
@@ -741,6 +773,7 @@ function createQualityPanelModule() {
     formatBitrate,
     formatResolution,
     normalizeLevels,
+    levelsFromMenuOptions,
     readState,
     findOptionIndex,
   };
@@ -4933,6 +4966,17 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
 
     function postToPlayerFrames(message) {
       let sent = 0;
+
+      // The shim may be running in this very document (when the player is not
+      // in a frame) or in a frame. Post to both and let the one that has a
+      // listener answer.
+      try {
+        window.postMessage(message, '*');
+        sent += 1;
+      } catch {
+        // Nothing to do.
+      }
+
       try {
         for (let index = 0; index < window.frames.length; index += 1) {
           try {
@@ -4976,12 +5020,18 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       postToPlayerFrames({ type: 'streamcue-quality-query', id: pendingId });
     }
 
+    function fullscreenParent() {
+      return document.fullscreenElement || document.body;
+    }
+
     function toggle() {
       const card = ensurePanel();
       if (card.isOpen()) {
         card.hide();
         return;
       }
+
+      card.mount(fullscreenParent());
 
       // Open at once with what is known locally, then fill in from the player.
       card.show(
@@ -5007,13 +5057,21 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
       if (event.key === 'Escape' && panel && panel.isOpen()) panel.hide();
     });
 
+    // Fullscreen can be entered or left with the card open; follow the element
+    // that is actually being painted.
+    document.addEventListener('fullscreenchange', () => {
+      if (!panel || !panel.isOpen()) return;
+      panel.mount(fullscreenParent());
+    });
+
     window.addEventListener('message', (event) => {
       const data = event.data;
       if (!data || data.type !== 'streamcue-quality-state') return;
       if (data.id !== pendingId) return;
 
       lastPlayerVersion = data.playerVersion || lastPlayerVersion;
-      panel?.show(data.state, { playerVersion: lastPlayerVersion });
+      panel?.render(data.state, { playerVersion: lastPlayerVersion });
+      panel?.mount(fullscreenParent());
     });
 
     // Say where it is, once per browser session, on a watch page.
