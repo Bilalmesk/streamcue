@@ -60,6 +60,7 @@ StreamCue replaces that list as the player loads. The extension redirects Netfli
 - **Says what happened.** A patch that did not apply, or a title that stayed below 720p after one that did, shows up in the dock. Silence means it worked.
 - **Costs bandwidth, not frames.** The wider stream list only changes what the player may ask for; adaptive bitrate still decides. **Pin the highest bitrate** (on by default) is the part that uses more bandwidth — turn it off on a slow line.
 - **Extension only.** A userscript cannot redirect a request, so the userscript build leaves this out.
+- **`Ctrl+Alt+Q`** opens a panel over the player: the resolution and bitrate being delivered, the levels the title actually offers, and a button per level to pin one, plus **Auto** to go back to the top rung. Every value is read from the player; when it cannot read one it says so instead of showing a number.
 
 `node tools/check-playercore.js` downloads the player Netflix is serving right now and reports whether every patch still applies. Run it after a Netflix player update; it exits non-zero when an anchor moves.
 

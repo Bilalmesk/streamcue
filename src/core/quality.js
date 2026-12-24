@@ -78,6 +78,17 @@ function createQualityModule() {
       },
     ];
 
+    patches.push({
+      name: 'playback handle',
+      required: false,
+      // The public player interface exposes the video size but not the stream
+      // list or the current bitrate. This stashes the playback object the first
+      // time the player asks for its streams, so the panel can read real
+      // numbers instead of scraping the debug overlay.
+      needle: /(getVideoStreamList\s*\(\s*[A-Za-z_$][\w$]*\s*\)\s*\{)/,
+      replacement: '$1try{window.__streamcuePlayback=this}catch(_){}',
+    });
+
     if (forceMaxBitrate) {
       patches.push(
         {

@@ -5,12 +5,13 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const root = __dirname;
-const VERSION = '3.4.0';
+const VERSION = '3.5.0';
 
 const CORE_MODULES = [
   'src/core/rate.js',
   'src/core/settings.js',
   'src/core/quality.js',
+  'src/core/quality-panel.js',
   'src/core/keyboard.js',
   'src/core/sites.js',
   'src/core/store.js',
@@ -146,6 +147,7 @@ function main() {
     '// Redirect target for the Netflix playercore request (quality-rules.json).',
     '',
     readModule('src/core/quality.js'),
+    readModule('src/core/quality-panel.js'),
     readModule('src/host/quality-shim.js'),
     '',
   ].join('\n');

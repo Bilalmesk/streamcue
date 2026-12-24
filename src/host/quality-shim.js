@@ -23,6 +23,9 @@
 
   const TAG = '[StreamCue quality]';
   const quality = createQualityModule();
+  const panel = createQualityPanelModule();
+  let pinnedHeight = null;
+  let playerVersion = null;
 
   function readOptions() {
     const fallback = { enabled: true, forceMaxBitrate: true, surround: true, holdQuality: false };
@@ -128,7 +131,7 @@
   // menu with its own shortcut, pick the last entry in both selects (the
   // highest bitrate), and press Override. This is what pins the stream to the
   // top rung instead of letting ABR settle lower.
-  function forceMaxBitrate(onDone) {
+  function forceMaxBitrate(onDone, targetBitrate = null) {
     const videoSelect = byXPath("//div[text()='Video Bitrate / VMAF']") ||
       byXPath("//div[text()='Video Bitrate']");
     const audioSelect = byXPath("//div[text()='Audio Bitrate']");
@@ -151,11 +154,19 @@
       const options = label.parentElement.querySelectorAll('select > option');
       if (options.length === 0) return false;
 
-      for (let index = 0; index < options.length - 1; index += 1) {
+      for (let index = 0; index < options.length; index += 1) {
         options[index].removeAttribute('selected');
       }
 
-      options[options.length - 1].setAttribute('selected', 'selected');
+      // The video select takes the level the user picked; the audio select
+      // keeps its previous behaviour and takes the highest.
+      let index = options.length - 1;
+      if (label === videoSelect && targetBitrate !== null) {
+        const wanted = panel.findOptionIndex(options, targetBitrate);
+        if (wanted >= 0) index = wanted;
+      }
+
+      options[index].setAttribute('selected', 'selected');
       chosen += 1;
     }
 
@@ -220,6 +231,75 @@
     onPlayback();
   }
 
+  function currentState() {
+    const state = panel.readState({
+      playback: window.__streamcuePlayback,
+      video: document.querySelector('video'),
+    });
+    state.pinned = pinnedHeight;
+    return state;
+  }
+
+  function applyLevel(bitrate, height, reply) {
+    const style = hideMenuStyle();
+    let attempts = 0;
+
+    function attempt() {
+      attempts += 1;
+
+      if (forceMaxBitrate(() => {}, bitrate)) {
+        if (style.parentNode) style.parentNode.removeChild(style);
+        pinnedHeight = height;
+        reply(true);
+        return;
+      }
+
+      if (attempts > 40) {
+        if (style.parentNode) style.parentNode.removeChild(style);
+        reply(false);
+        return;
+      }
+
+      setTimeout(attempt, 250);
+    }
+
+    attempt();
+  }
+
+  // The panel lives in the top frame; the player object only exists here, in
+  // the player frame. Everything it shows comes back over this channel.
+  function onPanelMessage(event) {
+    const data = event.data;
+    if (!data || typeof data.type !== 'string') return;
+
+    if (data.type === 'streamcue-quality-query') {
+      postToParent({
+        type: 'streamcue-quality-state',
+        id: data.id,
+        state: currentState(),
+        playerVersion,
+      });
+      return;
+    }
+
+    if (data.type === 'streamcue-quality-pin') {
+      const bitrate = Number(data.bitrate);
+      const height = Number(data.height);
+      if (!Number.isFinite(bitrate) || bitrate <= 0) return;
+
+      applyLevel(bitrate, Number.isFinite(height) ? height : null, (ok) => {
+        postToParent({ type: 'streamcue-quality-pinned', ok, height: pinnedHeight });
+      });
+      return;
+    }
+
+    if (data.type === 'streamcue-quality-auto') {
+      applyLevel(null, null, (ok) => {
+        postToParent({ type: 'streamcue-quality-pinned', ok, height: pinnedHeight });
+      });
+    }
+  }
+
   function main() {
     const options = readOptions();
 
@@ -234,7 +314,7 @@
       return;
     }
 
-    const playerVersion = quality.parsePlayerVersion(originalUrl);
+    playerVersion = quality.parsePlayerVersion(originalUrl);
 
     let originalSource;
     try {
@@ -291,6 +371,8 @@
     }
 
     if (options.forceMaxBitrate) startBitrateAutomation();
+
+    window.addEventListener('message', onPanelMessage);
   }
 
   try {

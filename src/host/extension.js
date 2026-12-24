@@ -71,6 +71,129 @@ if (!speedKeysExtensionWindow.__speedKeysStudioStarted && typeof chrome !== 'und
     });
   })();
 
+  // Quality panel: Ctrl+Alt+Q opens a small card over the player with the
+  // resolution and bitrate being delivered, the levels the title offers, and a
+  // way to pin one or go back to Auto. The player object lives in the player
+  // frame, so every value here is a reply to a query, never a local guess.
+  (function qualityPanel() {
+    const panelModule = createQualityPanelModule();
+    const SHORTCUT = 'Ctrl+Alt+Q';
+    const HINT_KEY = 'speed-keys:quality-panel-hint';
+
+    let panel = null;
+    let pendingId = 0;
+    let lastPlayerVersion = null;
+
+    function postToPlayerFrames(message) {
+      let sent = 0;
+      try {
+        for (let index = 0; index < window.frames.length; index += 1) {
+          try {
+            window.frames[index].postMessage(message, '*');
+            sent += 1;
+          } catch {
+            // A frame that will not take a message is not the player.
+          }
+        }
+      } catch {
+        // No frames yet.
+      }
+      return sent;
+    }
+
+    function ensurePanel() {
+      if (panel) return panel;
+
+      panel = panelModule.createPanel({
+        doc: document,
+        onPin: (level) => {
+          postToPlayerFrames({
+            type: 'streamcue-quality-pin',
+            bitrate: level.bitrate,
+            height: level.height,
+          });
+          setTimeout(refresh, 900);
+        },
+        onAuto: () => {
+          postToPlayerFrames({ type: 'streamcue-quality-auto' });
+          setTimeout(refresh, 900);
+        },
+        onClose: () => panel.hide(),
+      });
+
+      return panel;
+    }
+
+    function refresh() {
+      pendingId += 1;
+      postToPlayerFrames({ type: 'streamcue-quality-query', id: pendingId });
+    }
+
+    function toggle() {
+      const card = ensurePanel();
+      if (card.isOpen()) {
+        card.hide();
+        return;
+      }
+
+      // Open at once with what is known locally, then fill in from the player.
+      card.show(
+        { resolution: null, bitrate: null, levels: [], pinned: null, notes: ['reading the player…'] },
+        { playerVersion: lastPlayerVersion },
+      );
+      refresh();
+    }
+
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (!event.ctrlKey || !event.altKey) return;
+        if (String(event.key).toLowerCase() !== 'q') return;
+        event.preventDefault();
+        event.stopPropagation();
+        toggle();
+      },
+      true,
+    );
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && panel && panel.isOpen()) panel.hide();
+    });
+
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.type !== 'streamcue-quality-state') return;
+      if (data.id !== pendingId) return;
+
+      lastPlayerVersion = data.playerVersion || lastPlayerVersion;
+      panel?.show(data.state, { playerVersion: lastPlayerVersion });
+    });
+
+    // Say where it is, once per browser session, on a watch page.
+    function hintOnce() {
+      try {
+        if (window.sessionStorage.getItem(HINT_KEY) === '1') return;
+      } catch {
+        return;
+      }
+
+      const timer = setInterval(() => {
+        const video = document.querySelector('video');
+        if (!video || !host?.app) return;
+
+        clearInterval(timer);
+        try {
+          window.sessionStorage.setItem(HINT_KEY, '1');
+        } catch {
+          // A hint that cannot be remembered is still worth showing once.
+        }
+        host.app.notify(`Quality panel: ${SHORTCUT}`);
+      }, 2000);
+    }
+
+    hintOnce();
+  })();
+
   // The player-frame branch has its own postMessage bridge; answering the
   // popup from an iframe would race the top frame's response.
   if (host && !host.frame) {

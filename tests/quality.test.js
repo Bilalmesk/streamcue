@@ -16,13 +16,18 @@ const FIXTURE = [
   'M.profileGroups=[{name:`default`,profiles:p}];',
   'Hja:F(L,H(`renderDomDiagnostics`),!1);',
   'if(keyCode==g.nY.Zka&&this.globalConfig.isTestAccount&&this.toggle()){return}',
+  'getVideoStreamList(e){let t=this.getViewableIdFromQueryContext(e);return t}',
 ].join('\n');
 
 test('patchPlayercore applies both required patches to the current player shape', () => {
   const result = quality.patchPlayercore(FIXTURE, { forceMaxBitrate: false });
 
   assert.equal(result.ok, true);
-  assert.deepEqual(result.applied, ['manifest profiles', 'default profile group']);
+  assert.deepEqual(result.applied, [
+    'manifest profiles',
+    'default profile group',
+    'playback handle',
+  ]);
   assert.deepEqual(result.missed, []);
   assert.match(result.source, /viewableId:D,profiles:window\.__streamcueProfiles\(\),/);
   assert.match(result.source, /name:`default`,profiles:window\.__streamcueProfiles\(\)\}/);
@@ -32,7 +37,7 @@ test('patchPlayercore also reopens the bitrate menu when asked to', () => {
   const result = quality.patchPlayercore(FIXTURE, { forceMaxBitrate: true });
 
   assert.equal(result.ok, true);
-  assert.equal(result.applied.length, 4);
+  assert.equal(result.applied.length, 5);
   assert.match(result.source, /renderDomDiagnostics`\),!0/);
   assert.doesNotMatch(result.source, /isTestAccount&&this\.toggle\(\)/);
 });
@@ -56,6 +61,7 @@ test('patchPlayercore reports an optional miss without failing the feature', () 
   assert.equal(result.ok, true);
   assert.equal(quality.describeOutcome(result), 'partial');
   assert.deepEqual(result.missed.map((entry) => entry.name), ['bitrate menu for every account']);
+  assert.equal(result.applied.length, 4);
 });
 
 test('patchPlayercore does not re-patch an already patched player', () => {
@@ -156,4 +162,14 @@ test('installFrameQualityGuard installs once and is a no-op without the API', ()
 
   assert.equal(quality.installFrameQualityGuard({}), false);
   assert.equal(quality.installFrameQualityGuard(undefined), false);
+});
+
+test('the playback handle is stashed where the panel can read it', () => {
+  const result = quality.patchPlayercore(FIXTURE, { forceMaxBitrate: false });
+
+  assert.equal(result.ok, true);
+  assert.match(
+    result.source,
+    /getVideoStreamList\(e\)\{try\{window\.__streamcuePlayback=this\}catch\(_\)\{\}/,
+  );
 });
